@@ -1,0 +1,13 @@
+[project]
+name = "isync"
+version = "0.1.0"
+description = "Faster iMazing replacement: iPhone backups, photos, files, music. Personal use."
+requires-python = ">=3.10"
+dependencies = ["pymobiledevice3>=4.14", "mutagen>=1.47", "pillow>=10", "pillow-heif>=0.16"]
+
+[project.scripts]
+isync = "isync.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

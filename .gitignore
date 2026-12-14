@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+*.spec
+
+# Rust / Tauri build output
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/
+desktop/src-tauri/gen/
+
+# Node
+node_modules/
+
+# Runtime / local
+mcp-register-status.json
+
+# Reverse-engineering notes + personal device data (not for distribution)
+re/
+music-engine/
+
+# Scratch / temp
+_mltmp/
+_rtcheck/
+_rt_mylight.mp3

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iSync</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<div class="progbar" id="progbar" hidden><div class="progfill" id="progfill"></div></div>
+<div class="app">
+  <div class="winddrag" data-tauri-drag-region></div>
+  <div class="connbanner" id="connbanner" hidden>iPhone disconnected — reconnect the cable to continue.</div>
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="devhead" id="devhead" title="Switch device">
+      <div class="phone"><div class="phoneglass"></div></div>
+      <div class="devname" id="devname">iPhone</div>
+      <div class="devsub" id="devsub">connecting…</div>
+    </div>
+    <nav class="nav">
+      <div class="navitem on" data-view="overview"><span class="ic">◉</span>Overview</div>
+      <div class="navgroup">Data</div>
+      <div class="navitem" data-view="music"><span class="ic">♫</span>Music</div>
+      <div class="navitem" data-view="tones"><span class="ic">♪</span>Ringtones</div>
+      <div class="navitem" data-view="photos"><span class="ic">◳</span>Photos</div>
+      <div class="navitem" data-view="backups"><span class="ic">↺</span>Backups</div>
+      <div class="navitem" data-view="files"><span class="ic">▤</span>Files</div>
+      <div class="navitem" data-view="apps"><span class="ic">▦</span>Apps</div>
+      <div class="navitem" data-view="profiles"><span class="ic">▤</span>Profiles</div>
+      <div class="navitem" data-view="tools"><span class="ic">⚒</span>Tools</div>
+      <div class="navsp"></div>
+      <div class="navitem" data-view="settings"><span class="ic">⚙</span>Settings</div>
+    </nav>
+    <div class="plwrap" id="plwrap" hidden>
+      <div class="navgroup">Playlists</div>
+      <div id="playlists"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <!-- OVERVIEW -->
+    <section class="view" id="v-overview">
+      <div class="ovwrap" id="ovwrap"><div class="spin">Loading device…</div></div>
+    </section>
+
+    <!-- MUSIC -->
+    <section class="view" id="v-music" hidden>
+      <div class="transport">
+        <div class="tbtns"><button class="tb" id="tprev">⏮</button><button class="tb play" id="tplay">▶</button><button class="tb" id="tnext">⏭</button></div>
+        <div class="scrub" id="scrub"><div class="scrubfill" id="scrubfill"></div></div>
+        <div class="ttime" id="ttime">0:00</div>
+        <div class="vol"><span>🔈</span><input type="range" min="0" max="100" value="80" id="vol"></div>
+        <div class="msearch"><input id="q" placeholder="Search Music"></div>
+      </div>
+      <div class="tablewrap">
+        <div class="thead"></div>
+        <div class="rows" id="rows"><div class="vspace" id="vspace"></div></div>
+      </div>
+      <div class="footbar"><span id="count">—</span>
+        <div class="footacts"><button class="fb" id="addbtn">Add Music…</button>
+          <button class="fb" id="dedupe">Find Duplicates</button>
+          <button class="fb" id="frbtn">Find &amp; Replace</button>
+          <input type="file" id="fileimport" accept=".mp3,.m4a,.aac,audio/*" multiple hidden>
+          <button class="fb" id="exportbtn" disabled>Export to Mac</button>
+          <button class="fb danger" id="delbtn" disabled>Delete</button></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-photos" hidden>
+      <div class="secbar"><span id="phcount">Photos</span>
+        <div class="footacts"><button class="fb" id="ph-refresh">Refresh</button>
+          <button class="fb" id="ph-selall">Select All</button>
+          <button class="fb" id="ph-export" disabled>Export to Mac</button></div>
+      </div>
+      <div class="phgrid" id="phgrid"><div class="phmsg">Open to load photos…</div></div>
+    </section>
+    <section class="view" id="v-backups" hidden>
+      <div class="setwrap">
+        <h2 class="seth">Backups</h2>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Location</div><div class="setval" id="bk-dir">~/Documents/iSync Backups</div></div>
+          <div class="setrow"><div class="setlbl"></div><div class="setval">
+            <button class="fb" id="bk-start">Back Up Now</button>
+            <span id="bk-status" class="bkstatus"></span></div></div>
+          <div class="setrow" id="bk-progwrap" hidden><div class="setlbl"></div><div class="setval" style="flex:1">
+            <div class="bkbar"><div class="bkfill" id="bk-fill"></div></div></div></div>
+        </div>
+        <div class="setcard" id="bk-listcard">
+          <div class="setrow"><div class="setlbl">On this Mac</div><div class="setval" id="bk-list">—</div></div>
+        </div>
+        <div class="setcard" id="bk-datacard">
+          <div class="setrow"><div class="setlbl">Export data</div><div class="setval" id="dx-state">Notes, call history and voicemail</div></div>
+          <div class="setrow"><div class="setlbl"></div><div class="setval">
+            <label class="dxk"><input type="checkbox" class="dxcat" value="notes" checked> Notes</label>
+            <label class="dxk"><input type="checkbox" class="dxcat" value="calls" checked> Call history</label>
+            <label class="dxk"><input type="checkbox" class="dxcat" value="voicemail" checked> Voicemail</label>
+            <button class="fb" id="dx-run">Export to Mac</button></div></div>
+        </div>
+        <p class="bknote">Keep the phone unlocked and connected during a backup. Restore isn\u2019t available yet.</p>
+      </div>
+    </section>
+    <section class="view" id="v-files" hidden>
+      <div class="secbar">
+        <button class="fb" id="fl-up">↑ Up</button>
+        <span class="flpath" id="fl-path">/</span>
+        <div class="footacts"><button class="fb" id="fl-export" disabled>Export to Mac</button>
+          <button class="fb danger" id="fl-del" disabled>Delete</button></div>
+      </div>
+      <div class="fllist" id="fllist"><div class="phmsg">Open to browse files…</div></div>
+    </section>
+    <section class="view" id="v-tones" hidden>
+      <div class="secbar"><span id="tonecount">Ringtones</span>
+        <div class="footacts"><button class="fb" id="tone-add">Convert audio…</button>
+          <button class="fb" id="tone-push">Add to iPhone…</button>
+          <button class="fb" id="tone-refresh">Refresh</button>
+          <button class="fb" id="tone-export" disabled>Export to Mac</button></div>
+      </div>
+      <input type="file" id="toneimport" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac" hidden>
+      <div class="fllist" id="tonelist"><div class="phmsg">Open to load ringtones…</div></div>
+    </section>
+    <section class="view" id="v-apps" hidden>
+      <div class="secbar"><span id="appcount">Apps</span>
+        <div class="footacts"><button class="fb" id="app-refresh">Refresh</button></div>
+      </div>
+      <div class="applist" id="applist"><div class="phmsg">Open to load apps…</div></div>
+    </section>
+    <section class="view" id="v-profiles" hidden>
+      <div class="secbar"><span id="profcount">Profiles</span>
+        <div class="footacts"><button class="fb" id="prof-refresh">Refresh</button></div>
+      </div>
+      <div class="applist" id="proflist"><div class="phmsg">Open to load profiles…</div></div>
+    </section>
+    <section class="view" id="v-tools" hidden>
+      <div class="toolwrap">
+        <h2 class="seth">Tools</h2>
+        <div class="toolgrid">
+          <button class="toolcard" data-tool="export-info"><div class="ti">ℹ︎</div><div><div class="tt">Export Info</div><div class="td">Save this device’s information as a text file.</div></div></button>
+          <button class="toolcard" data-tool="export-ioreg"><div class="ti">▤</div><div><div class="tt">Export I/O Registry</div><div class="td">Save the device’s IO Registry as JSON.</div></div></button>
+          <button class="toolcard" data-tool="export-processes"><div class="ti">☰</div><div><div class="tt">Export Process List</div><div class="td">Save running processes as JSON.</div></div></button>
+          <button class="toolcard" data-tool="console"><div class="ti">⌬</div><div><div class="tt">Device Console</div><div class="td">View this device’s live system log.</div></div></button>
+          <button class="toolcard" data-tool="export-crash"><div class="ti">⚠</div><div><div class="tt">Export Crash Reports</div><div class="td">Save all crash logs from this device.</div></div></button>
+          <button class="toolcard" data-tool="export-logs"><div class="ti">☷</div><div><div class="tt">Export Unified Logs</div><div class="td">Save a .logarchive of the device’s unified logs.</div></div></button>
+          <button class="toolcard" data-tool="export-sysdiagnose"><div class="ti">🧪</div><div><div class="tt">Capture Sysdiagnose</div><div class="td">Full diagnostic bundle (needs a button combo on the phone).</div></div></button>
+        </div>
+        <h3 class="toolsub">Power</h3>
+        <div class="toolgrid">
+          <button class="toolcard warn" data-tool="restart"><div class="ti">↺</div><div><div class="tt">Restart</div><div class="td">Restart this device.</div></div></button>
+          <button class="toolcard warn" data-tool="shutdown"><div class="ti">⏻</div><div><div class="tt">Shut Down</div><div class="td">Power off this device.</div></div></button>
+        </div>
+      </div>
+    </section>
+    <section class="view" id="v-settings" hidden>
+      <div class="setwrap">
+        <h2 class="seth">Settings</h2>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Appearance</div>
+            <div class="seg" id="theme-seg">
+              <button data-theme="auto" class="on">Auto</button>
+              <button data-theme="light">Light</button>
+              <button data-theme="dark">Dark</button>
+            </div></div>
+          <div class="setrow"><div class="setlbl">Album art in list</div>
+            <div class="seg" id="art-seg">
+              <button data-art="1">On</button>
+              <button data-art="0">Off</button>
+            </div></div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Device</div><div class="setval" id="set-device">—</div></div>
+          <div class="setrow"><div class="setlbl">Storage</div><div class="setval" id="set-storage">—</div></div>
+          <div class="setrow"><div class="setlbl">Battery</div><div class="setval" id="set-battery">—</div></div>
+          <div class="setrow"><div class="setlbl"></div><div class="setval"><button class="fb" id="set-rename">Rename…</button> <button class="fb" id="set-switch">Switch Device</button></div></div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Music exports</div><div class="setval">~/Downloads/iSync Export</div></div>
+          <div class="setrow"><div class="setlbl">Photo exports</div><div class="setval">~/Downloads/iSync Photos</div></div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Backup encryption</div><div class="setval" id="enc-state">—</div></div>
+          <div class="setrow"><div class="setlbl"></div><div class="setval" id="enc-ctl"><button class="fb" id="enc-toggle">—</button></div></div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Supervision</div><div class="setval" id="sup-state">—</div></div>
+          <div class="setrow"><div class="setlbl">Spyware scan</div><div class="setval" id="spy-state">Checks a backup against public spyware indicators (MVT).</div></div>
+          <div class="setrow"><div class="setlbl"></div><div class="setval"><button class="fb" id="spy-run">Scan now</button> <span id="spy-result" class="bkstatus"></span></div></div>
+          <div id="spy-detail" class="spydetail" hidden></div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Connect your AI</div>
+            <div class="setval">Let an AI assistant control iSync over MCP.</div></div>
+          <div class="mcpbox">
+            <p class="mcphint">iSync connects itself to the Claude desktop app on its own. The first time only, fully quit Claude (Cmd+Q on Mac, not just closing the window) and reopen it. After that it works in every chat. Keep iSync open while your assistant uses it.</p>
+            <div class="mcpstep" id="mcp-status">…</div>
+            <details class="mcpmore"><summary>Command-line agents (Claude Code, Codex, OpenCode)</summary>
+              <div class="mcpsub">
+                <p class="mcphint">These use HTTP and take one command. Run it, then start a new session.</p>
+                <div class="mcpk">Claude Code</div><pre class="codeblock click" id="mcp-cmd">…</pre>
+                <div class="mcpk">Codex</div><pre class="codeblock click" id="mcp-codex">…</pre>
+                <div class="mcpk">OpenCode</div><pre class="codeblock click" id="mcp-opencode">…</pre>
+                <div class="mcpk">MCP URL</div><pre class="codeblock click" id="mcp-url">…</pre>
+              </div>
+            </details>
+            <details class="mcpmore"><summary>Claude desktop app (manual, if it didn’t connect)</summary>
+              <div class="mcpsub">
+                <p class="mcphint">Claude › Settings › Developer › Edit Config, paste this inside <code>mcpServers</code>, save, then fully quit and reopen Claude. The desktop app loads command-based servers, not URL ones.</p>
+                <pre class="codeblock click" id="mcp-snippet">…</pre>
+                <div class="mcpacts"><button class="fb" id="mcp-copy">Copy config</button>
+                  <span class="mcpok" id="mcp-copied" hidden>Copied</span></div>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">iSync</div><div class="setval">version <span id="app-ver">0.1.0</span> · free &amp; open source</div></div>
+          <div class="setrow"><div class="setlbl"></div><div class="setval"><button class="fb" id="upd-check">Check for Updates</button> <span id="upd-status" class="bkstatus"></span></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- INFO INSPECTOR (Music only) -->
+  <aside class="insp" id="insp" hidden>
+    <div class="insphead">
+      <div class="insptabs">
+        <button class="itab on" data-tab="tags">Tags</button>
+        <button class="itab" data-tab="props">Properties</button>
+        <button class="itab" data-tab="file">File Info</button>
+      </div>
+      <button class="closei" id="closei">✕</button>
+    </div>
+    <div class="art" id="artbox"><img id="artimg" hidden><span class="ph" id="artph">No Artwork</span></div>
+    <div class="artbtns"><button class="btn" id="art-change">Change…</button><button class="btn" id="art-remove">Remove</button></div>
+    <div class="coverinfo" id="coverinfo"></div>
+    <input type="file" id="art-file" accept="image/*" hidden>
+    <div class="tabpane" id="tab-tags">
+      <div class="fields" id="fields">
+        <div class="field" data-k="title"><label>Title</label><input></div>
+        <div class="field" data-k="artist"><label>Artist</label><input></div>
+        <div class="field" data-k="album"><label>Album</label><input></div>
+        <div class="field" data-k="album_artist"><label>Album Artist</label><input></div>
+        <div class="field" data-k="genre"><label>Genre</label><input></div>
+        <div class="trio">
+          <div class="field" data-k="year"><label>Year</label><input inputmode="numeric"></div>
+          <div class="field" data-k="track_number"><label>Track</label><input inputmode="numeric"></div>
+          <div class="field" data-k="disc_number"><label>Disc</label><input inputmode="numeric"></div>
+        </div>
+      </div>
+      <div class="ibar"><button class="btn" id="revert">Revert</button>
+        <button class="btn primary" id="save" disabled>Save <span class="kbd">⏎</span></button></div>
+    </div>
+    <div class="tabpane" id="tab-props" hidden><div class="proplist" id="proplist"></div></div>
+    <div class="tabpane" id="tab-file" hidden><div class="proplist" id="filelist"></div></div>
+  </aside>
+</div>
+  <div class="picker" id="picker" hidden>
+    <div class="pickbox">
+      <div class="pickhead">Choose a device</div>
+      <div class="devgrid" id="devgrid"></div>
+    </div>
+  </div>
+  <div class="picker" id="dupes" hidden>
+    <div class="dupebox">
+      <div class="duphead"><span id="dupecount">Scanning…</span><button class="closei" id="dupes-close">✕</button></div>
+      <div class="dupelist" id="dupelist"></div>
+    </div>
+  </div>
+  <div class="frpanel" id="frmodal" hidden>
+    <div class="frhead"><span>Find &amp; Replace</span><button class="closei" id="fr-close">✕</button></div>
+    <div class="frbody">
+      <div class="frform">
+        <label class="frlbl">Find
+          <input id="fr-find" type="text" placeholder="(feat.">
+        </label>
+        <label class="frlbl">Replace with
+          <input id="fr-repl" type="text" placeholder="(ft.">
+        </label>
+        <div class="frfields">
+          <div class="frfhead"><span>Search in</span>
+            <span class="frfbtns"><button type="button" id="fr-all-f">All</button><button type="button" id="fr-none-f">None</button></span></div>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="title" checked> Title</label>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="artist" checked> Artist</label>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="album" checked> Album</label>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="album_artist"> Album Artist</label>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="composer"> Composer</label>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="genre"> Genre</label>
+          <label class="frfield"><input type="checkbox" class="fr-f" value="comment"> Comment</label>
+        </div>
+        <label class="frchk"><input id="fr-case" type="checkbox"> Case sensitive</label>
+        <label class="frchk"><input id="fr-all" type="checkbox"> Whole library (ignore selection)</label>
+      </div>
+      <div class="fractions">
+        <button class="fb" id="fr-preview">Preview</button>
+        <button class="fb" id="fr-apply" disabled>Apply</button>
+        <span id="fr-status"></span>
+      </div>
+    </div>
+    <div class="frresults" id="fr-results"></div>
+  </div>
+  <div class="picker" id="covers" hidden>
+    <div class="dupebox coverbox">
+      <div class="duphead"><span id="covhead">Find Cover</span><button class="closei" id="cov-close">✕</button></div>
+      <div class="covgrid" id="covgrid"></div>
+    </div>
+  </div>
+  <div class="picker" id="quicklook" hidden><img id="qlimg" alt=""></div>
+  <div class="ctxmenu" id="artmenu" hidden></div>
+  <div class="ctxmenu" id="rowmenu" hidden></div>
+  <div class="picker" id="console" hidden>
+    <div class="consbox">
+      <div class="conshead"><span>Device Console</span>
+        <input id="cons-filter" placeholder="Filter…">
+        <span style="flex:1"></span>
+        <button class="fb" id="cons-clear">Clear</button>
+        <button class="fb" id="cons-export">Export</button>
+        <button class="closei" id="cons-close">✕</button></div>
+      <pre class="conslog" id="conslog"></pre>
+    </div>
+  </div>
+  <div class="picker" id="confirm" hidden>
+    <div class="confbox"><div class="confmsg" id="conf-msg"></div>
+      <input class="celled" id="conf-input" hidden style="width:100%;margin:8px 0">
+      <div class="confacts"><button class="fb" id="conf-no">Cancel</button>
+        <button class="fb danger" id="conf-yes">Confirm</button></div></div>
+  </div>
+  <div class="picker" id="updmodal" hidden>
+    <div class="confbox updbox">
+      <div class="updh">Update available</div>
+      <div class="updver" id="upd-ver"></div>
+      <div class="updnotes" id="upd-notes"></div>
+      <div class="confacts"><button class="fb" id="upd-later">Later</button>
+        <button class="fb primary" id="upd-install">Install &amp; Restart</button></div>
+    </div>
+  </div>
+  <div class="toasts" id="toasts"></div>
+<script src="app.js"></script>
+</body></html>

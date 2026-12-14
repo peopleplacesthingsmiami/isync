@@ -1,0 +1,11 @@
+{
+  "name": "isync-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "icon": "tauri icon icon.png",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2" }
+}
