@@ -1,8 +1,21 @@
+<p align="center">
+  <img src="docs/header.png" alt="iSync" width="100%">
+</p>
+
 # iSync
 
 A fast, free iPhone manager for Mac. Browse and edit your music, manage playlists and ringtones, run backups, and export your photos, files, notes, and call history. Signed and notarized by Apple, so it installs with no warnings.
 
 iSync is an open alternative to iMazing. It talks to your iPhone over the same lockdown and usbmux services, with a Tauri shell and a Python engine built on pymobiledevice3.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/overview.png" alt="Overview" width="100%"></td>
+    <td width="50%"><img src="docs/music.png" alt="Music" width="100%"></td>
+  </tr>
+</table>
 
 ## Install
 
