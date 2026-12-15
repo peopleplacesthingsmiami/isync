@@ -182,6 +182,141 @@ def _photo_thumb(path, size=256):
     except Exception:
         return None
 
+_V2THUMB = "/PhotoData/Thumbnails/V2"  # the phone's prebuilt per-asset JPEG thumbnail store
+
+def _photo_thumbs(paths, size=256):
+    """Return {path: dataURL|None}. Fast path: read the phone's own prebuilt JPEG thumbnail
+    (Thumbnails/V2/<asset path>/5005.JPG) over ONE AFC connection and serve it as-is, no decode.
+    Only assets missing a prebuilt thumbnail fall back to decoding the original."""
+    import base64
+    paths = list(paths or [])
+    thumbpath = lambda p: _V2THUMB + p + "/5005.JPG"
+    blobs = {}
+    def sink(pth, data): blobs[pth] = data
+    try: library.read_to([thumbpath(p) for p in paths], sink)
+    except Exception: pass
+    out, misses = {}, []
+    for p in paths:
+        d = blobs.get(thumbpath(p))
+        if d:
+            out[p] = "data:image/jpeg;base64," + base64.b64encode(bytes(d)).decode()
+        else:
+            out[p] = None; misses.append(p)
+    if misses:
+        out.update(_decode_thumbs(misses, size))
+    return {"thumbs": out}
+
+def _decode_thumbs(paths, size=256):
+    """Fallback: pull originals over one AFC connection and decode (for assets the phone has no
+    prebuilt thumbnail for). Returns {path: dataURL|None}."""
+    import base64
+    from io import BytesIO
+    try:
+        from PIL import Image
+        try: import pillow_heif; pillow_heif.register_heif_opener()
+        except Exception: pass
+    except Exception:
+        return {p: None for p in paths}
+    blobs = {}
+    def sink(pth, data): blobs[pth] = data
+    try: library.read_to(list(paths), sink)
+    except Exception: pass
+    out = {}
+    for p in paths:
+        data = blobs.get(p)
+        if not data or os.path.splitext(p)[1].lower() in (".mov", ".mp4", ".m4v", ".avi"):
+            out[p] = None; continue
+        jpg = None
+        try:
+            im = Image.open(BytesIO(bytes(data))); im.thumbnail((size, size))
+            if im.mode not in ("RGB", "L"): im = im.convert("RGB")
+            b = BytesIO(); im.save(b, "JPEG", quality=80); jpg = b.getvalue()
+        except Exception:
+            jpg = _sips_thumb(bytes(data), os.path.splitext(p)[1] or ".heic", size)
+        out[p] = ("data:image/jpeg;base64," + base64.b64encode(jpg).decode()) if jpg else None
+    return out
+
+def _sips_thumb(data, ext, size=256):
+    """Thumbnail with macOS's built-in `sips` (handles HEIC/HEIF without any Python decoder).
+    Falls here when PIL can't read the format. macOS-only; returns None elsewhere."""
+    import tempfile, subprocess
+    fd = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
+    src = fd.name; out = src + ".jpg"
+    try:
+        fd.write(data); fd.close()
+        r = subprocess.run(["sips", "-s", "format", "jpeg", "-Z", str(size), src, "--out", out],
+                           capture_output=True, timeout=20)
+        if r.returncode == 0 and os.path.exists(out):
+            with open(out, "rb") as f: return f.read()
+    except Exception:
+        pass
+    finally:
+        for fp in (src, out):
+            try: os.unlink(fp)
+            except Exception: pass
+    return None
+
+# ---- activity log: what the engine is doing, so the UI shows it instead of a blind spinner ----
+import time as _time, itertools as _itertools
+_ACT = {}
+_ACT_SEQ = _itertools.count(1)
+_ACT_NAMES = {
+    "/api/photos": "Loading photos",
+    "/api/photo-library": "Reading Photos library", "/api/library": "Loading music library",
+    "/api/ringtones": "Loading ringtones", "/api/playlist": "Loading playlist",
+    "/api/device": "Reading device", "/api/apps": "Loading apps", "/api/files": "Loading files",
+    "/api/profiles": "Loading profiles", "/api/backups": "Loading backups",
+    "/api/photos-export": "Exporting photos", "/api/files-export": "Exporting files",
+    "/api/music-export": "Exporting music", "/api/ringtone-add": "Adding ringtone",
+    "/api/ringtone-remove": "Removing ringtone", "/api/ringtone-rename": "Renaming ringtone",
+    "/api/backup-start": "Backing up", "/api/storage-compute": "Measuring storage",
+    "/api/data-export": "Exporting data", "/api/spyware-scan": "Scanning for spyware",
+    "/api/photo-thumbs": "Loading thumbnails",
+}
+def _act_name(path): return _ACT_NAMES.get(path)
+def _act_start(name):
+    aid = next(_ACT_SEQ)
+    _ACT[aid] = {"id": aid, "name": name, "status": "running", "t0": _time.time(), "ms": None, "error": None}
+    for k in sorted(k for k, v in _ACT.items() if v["status"] != "running")[:-20]:
+        _ACT.pop(k, None)
+    return aid
+def _act_end(aid, error=None):
+    a = _ACT.get(aid)
+    if not a: return
+    a["ms"] = int((_time.time() - a["t0"]) * 1000)
+    a["status"] = "error" if error else "done"
+    if error: a["error"] = str(error)[:200]
+def _bg_jobs():
+    """Long jobs that run on their own threads (outside the per-request _ACT wrapper) so the
+    Status dot reflects them instead of reading quiet while a backup or library build is going."""
+    jobs = []
+    try:
+        if backups.STATE.get("running"):
+            jobs.append({"name": "Backing up", "started": backups.STATE.get("started")})
+    except Exception: pass
+    try:
+        from . import photodb
+        if photodb._PULL.get("building"):
+            jobs.append({"name": "Building Photos library", "started": None})
+    except Exception: pass
+    try:
+        if storage.STATE.get("running"):
+            ph = storage.STATE.get("phase")
+            jobs.append({"name": "Measuring storage" + (f" ({ph})" if ph else ""), "started": None})
+    except Exception: pass
+    return jobs
+
+def _activity():
+    now = _time.time(); rows = []
+    bg = _bg_jobs()
+    for j in bg:
+        ms = int((now - j["started"]) * 1000) if j.get("started") else 0
+        rows.append({"name": j["name"], "status": "running", "ms": ms, "error": None})
+    for a in sorted(_ACT.values(), key=lambda x: x["id"], reverse=True):
+        ms = a["ms"] if a["ms"] is not None else int((now - a["t0"]) * 1000)
+        rows.append({"name": a["name"], "status": a["status"], "ms": ms, "error": a["error"]})
+    return {"activity": rows, "running": len(bg) + sum(1 for a in _ACT.values() if a["status"] == "running")}
+
 def _photos_export(paths, dest=None):
     folder = dest or os.path.expanduser("~/Downloads/iSync Photos")
     os.makedirs(folder, exist_ok=True)
@@ -412,8 +547,24 @@ def _mcp_info():
             "config_json": json.dumps(cfg, indent=2),
             "command_line": f"{py} {script}"}
 
+def _photo_library(album=None):
+    """iMazing-style Photos view from Photos.sqlite; falls back to the flat DCIM walk if the
+    DB can't be pulled or parsed so Photos never goes blank."""
+    try:
+        from . import photodb
+        a = int(album) if album not in (None, "", "null") else None
+        r = photodb.library(album=a)
+        # only pay for the flat DCIM walk if the DB truly failed (not while it is still building)
+        if (not r.get("ok")) and (not r.get("building")) and not r.get("assets"):
+            r["photos"] = library.photos()
+        return r
+    except Exception as e:
+        return {"ok": False, "building": False, "error": str(e), "assets": [], "albums": [],
+                "moments": {}, "photos": library.photos()}
+
 ROUTES_GET = {"/api/progress": lambda p: dict(library._PROG),
               "/api/device": lambda p: _device(),
+              "/api/device-full": lambda p: device.full_info(),
               "/api/battery": lambda p: tools.battery(),
               "/api/profiles": lambda p: profiles.list_profiles(),
               "/api/data-export-available": lambda p: data_export.available(),
@@ -421,11 +572,14 @@ ROUTES_GET = {"/api/progress": lambda p: dict(library._PROG),
               "/api/props": lambda p: _props(p["sync_id"][0]),
               "/api/fileinfo": lambda p: _fileinfo(p["sync_id"][0]),
               "/api/devices": lambda p: {"devices": device.devices()},
+              "/api/connected": lambda p: {"connected": device.connected()},
+              "/api/activity": lambda p: _activity(),
               "/api/playlist": lambda p: _playlist(p["cpid"][0]),
 "/api/library": lambda p: _library(p.get("q", [None])[0]),
               "/api/track": lambda p: _track_meta(p["sync_id"][0]),
               "/api/find-covers": lambda p: _find_covers(p.get("artist",[""])[0], p.get("title",[""])[0], p.get("album",[""])[0]),
               "/api/photos": lambda p: {"photos": library.photos()},
+              "/api/photo-library": lambda p: _photo_library(p.get("album",[None])[0]),
               "/api/files": lambda p: library.list_dir(p.get("path",["/"])[0]),
               "/api/music-size": lambda p: _music_size(),
               "/api/storage-breakdown": lambda p: storage.status(),
@@ -469,6 +623,8 @@ def _handle_post(path, body):
                            (os.makedirs(ringtones.OUT, exist_ok=True) or ringtones.OUT))
     if path == "/api/set-cover-url":
         return _set_cover_url(body["sync_id"], body["url"])
+    if path == "/api/photo-thumbs":
+        return _photo_thumbs(body.get("paths") or [])
     if path == "/api/photos-export":
         return _photos_export(body.get("paths", []), body.get("dest"))
     if path == "/api/files-export":
@@ -720,7 +876,14 @@ class H(BaseHTTPRequestHandler):
         try:
             fn = ROUTES_GET.get(u.path)
             if not fn: return self._send(404, {"error": "not found"})
-            self._send(200, fn(parse_qs(u.query)))
+            name = _act_name(u.path); aid = _act_start(name) if name else None
+            try:
+                res = fn(parse_qs(u.query))
+            except Exception as e:
+                if aid: _act_end(aid, e)
+                raise
+            if aid: _act_end(aid)
+            self._send(200, res)
         except Exception as e:
             traceback.print_exc(); self._send(500, {"error": str(e)})
     def do_POST(self):
@@ -741,9 +904,13 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(raw)
         if _blocked_readonly(path, body):
             return self._send(403, {"error": "read-only mode (ISYNC_MCP_READ_ONLY is set)"})
+        name = _act_name(path); aid = _act_start(name) if name else None
         try:
-            self._send(200, _handle_post(path, body))
+            res = _handle_post(path, body)
+            if aid: _act_end(aid)
+            self._send(200, res)
         except Exception as e:
+            if aid: _act_end(aid, e)
             traceback.print_exc(); self._send(500, {"error": str(e)})
 
 def _register_desktop(port):

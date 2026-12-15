@@ -1,29 +1,14 @@
-iSync 0.1.0 — first public release.
+iSync 0.1.1 — Photos overhaul and sturdier backups.
 
-A fast, free iPhone manager for Mac. Signed and notarized, so it installs with no warnings.
+Photos
+- New library view: left rail with Photos, Videos, Live, Portrait, Screenshots, Panoramas, Favorites and Bursts, plus your device albums with counts.
+- Grid grouped into day sections with the moment name and place when the phone has one.
+- Thumbnails now read the phone's own prebuilt images, so the grid loads fast with no decoding; videos show their poster frame and duration.
+- Badges for Live, Portrait, video length and favorites. Scrolls and selects smoothly across a full library.
 
-Music and playlists
-- Browse, search, and edit your iPhone music library and tags
-- Create, edit, and delete playlists
-- Album art: set from a file or URL, find covers, remove
-- Bulk tag editing, find and replace, undo and redo
-- Export tracks back to your Mac
+Backups
+- A backup now holds the device on its own while it runs, so the connection stays stable instead of dropping mid-backup.
+- Live progress: a moving bar while the phone prepares, then a real percentage, with elapsed time and the data copied so far (GB and file count) updating as it goes.
 
-Ringtones
-- List, add, rename, and delete ringtones
-- Add any audio file as a ringtone, trimmed and kept in its original format
-
-Device and data
-- Device info, storage breakdown, and battery health
-- Rename your device
-- Backups with optional encryption
-- Export notes, call history, and voicemail
-- Browse and export files and photos
-- Configuration profiles and supervision status
-- Spyware scan that checks a backup against public indicators
-
-Built in
-- Control iSync from an AI assistant over MCP
-- Checks for updates on its own and installs them when you approve
-
-Requires Apple Silicon (M1 or newer).
+Fixes
+- Corrected the times shown in the Activity panel.

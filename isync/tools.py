@@ -25,7 +25,7 @@ def _write(name, text):
     return fp
 
 def export_info():
-    info = device.info()
+    r = device.full_info(); info = r.get("info") or device.info()
     name = (info.get("DeviceName") or "iPhone")
     lines = [f"{k}: {v}" for k, v in sorted(info.items()) if not isinstance(v, (bytes, dict, list))]
     fp = _write(f"{name} - Device Info.txt", "\n".join(lines))

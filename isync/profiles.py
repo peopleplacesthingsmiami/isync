@@ -10,7 +10,7 @@ async def _list():
 
 def list_profiles():
     try:
-        data = asyncio.run(_list()) or {}
+        data = conn.run(_list()) or {}
     except Exception as e:
         return {"error": str(e), "profiles": []}
     meta = data.get("ProfileMetadata") or {}
@@ -36,7 +36,7 @@ async def _supervision():
 
 def supervision_status():
     try:
-        cc = asyncio.run(_supervision()) or {}
+        cc = conn.run(_supervision()) or {}
     except Exception as e:
         return {"error": str(e)}
     return {"supervised": bool(cc.get("IsSupervised")),
@@ -55,7 +55,7 @@ def remove_profile(identifier):
     if not identifier:
         return {"ok": False, "error": "no profile identifier"}
     try:
-        asyncio.run(_remove(identifier))
+        conn.run(_remove(identifier))
         return {"ok": True, "identifier": identifier}
     except Exception as e:
         return {"ok": False, "error": str(e)}

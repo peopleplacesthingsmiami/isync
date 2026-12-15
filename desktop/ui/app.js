@@ -22,6 +22,7 @@ async function boot(){
 async function initDevices(){
   let r; try{ r=await api("/api/devices"); }catch(e){ r={devices:[]}; }
   devicesList=r.devices||[];
+  if(!devicesList.length){ connLost=true; showConnBanner(true); }
   if(devicesList.length>1){ showPicker(); return; }
   if(devicesList[0]){ try{ await api("/api/select",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({udid:devicesList[0].udid})}); }catch(e){} }
   await loadDevice(); setView("overview");
@@ -56,9 +57,12 @@ function _busy(on){
 async function api(path,opts){
   if(!BASE) return mock(path,opts);
   _busy(true);
-  try{ const r=await fetch(BASE+path,opts); const j=await r.json();
+  const ctl=new AbortController(); const ms=(opts&&opts.timeout)||60000;
+  const t=setTimeout(()=>ctl.abort(), ms);
+  try{ const r=await fetch(BASE+path,Object.assign({signal:ctl.signal},opts||{})); const j=await r.json();
     if(!r.ok) throw new Error(j.error||("HTTP "+r.status)); return j; }
-  finally{ _busy(false); }
+  catch(e){ if(e.name==="AbortError") throw new Error("iPhone didn\u2019t respond \u2014 reconnecting\u2026"); throw e; }
+  finally{ clearTimeout(t); _busy(false); }
 }
 
 // ---- nav / views ----
@@ -120,7 +124,7 @@ async function loadDevice(){
         <span><i style="background:var(--art)"></i>Free ${gb(avail)} GB</span>
         <span style="margin-left:auto">${gb(used)} GB of ${gb(total)} GB used</span></div>
       <button class="fb" id="st-breakdown" style="margin-top:6px">Full breakdown (Photos, Apps…)</button></div></div>`:""}
-    <div class="card"><h3>Device Information</h3>${fields.map(f=>row(f[0],f[1])).join("")}</div>`;
+    <div class="card"><h3>Device Information</h3>${fields.map(f=>row(f[0],f[1])).join("")}</div><div class="moreinfo"><button class="fb" id="dev-more">More Info</button></div>`;
   kickStorage();
 }
 function row(k,v){ return v!=null&&v!==""?`<div class="inforow"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`:""; }
@@ -746,6 +750,75 @@ function showDupes(groups){
 $("#dupes-close").onclick=()=>{ $("#dupes").hidden=true; showAllSongs(); };
 
 window.addEventListener("contextmenu",e=>e.preventDefault());
+/* ---- activity panel: what the engine is doing right now ---- */
+let _actOpen=false;
+(function initActivity(){
+  const btn=document.getElementById("act-btn"), panel=document.getElementById("act-panel");
+  if(!btn) return;
+  btn.onclick=()=>{ _actOpen=!_actOpen; panel.hidden=!_actOpen; if(_actOpen) pollActivity(); };
+  document.addEventListener("mousedown",e=>{ const d=document.getElementById("actdock"); if(_actOpen && d && !d.contains(e.target)){ _actOpen=false; panel.hidden=true; } });
+  setInterval(pollActivity, 1200);
+})();
+function fmtDur(ms){ ms=ms||0; return ms<1000?(ms+"ms"):((ms/1000).toFixed(ms<10000?1:0)+"s"); }
+async function pollActivity(){
+  if(!BASE) return;
+  let r; try{ const resp=await fetch(BASE+"/api/activity"); r=await resp.json(); }catch(e){ return; }
+  const running=r.running||0, rows=r.activity||[];
+  const dot=document.getElementById("act-dot"), label=document.getElementById("act-label");
+  if(dot) dot.classList.toggle("on", running>0);
+  if(label) label.textContent = running>0 ? ("Status \u00b7 "+running+" running\u2026") : "Status";
+  if(!_actOpen) return;
+  const list=document.getElementById("act-list");
+  if(!rows.length){ list.innerHTML='<div class="actempty">Nothing yet</div>'; return; }
+  list.innerHTML="";
+  rows.slice(0,25).forEach(a=>{
+    const el=document.createElement("div"); el.className="actrow "+(a.status==="running"?"run":a.status);
+    const ic=a.status==="running"?"\u25cf":(a.status==="error"?"\u2715":"\u2713");
+    el.innerHTML='<span class="ai">'+ic+'</span><span class="an"></span><span class="at"></span>';
+    el.querySelector(".an").textContent=a.name+(a.error?(" \u2014 "+a.error):"");
+    el.querySelector(".at").textContent=a.status==="error"?"failed":fmtDur(a.ms);
+    list.appendChild(el);
+  });
+}
+
+/* ---- full device info (More Info) ---- */
+const DI_LABELS={DeviceName:"Name",ProductType:"Model Identifier",ModelName:"Model",ProductVersion:"iOS Version",
+  BuildVersion:"iOS Build",SerialNumber:"Serial Number",UniqueDeviceID:"UDID",ModelNumber:"Model Number",
+  RegulatoryModelNumber:"Regulatory Model",RegionInfo:"Region",PhoneNumber:"Phone Number",WiFiAddress:"Wi-Fi Address",
+  BluetoothAddress:"Bluetooth Address",EthernetAddress:"Ethernet Address",CPUArchitecture:"CPU Architecture",
+  TimeZone:"Time Zone",DeviceClass:"Device Class",HardwareModel:"Hardware Model",HardwarePlatform:"Hardware Platform",
+  ChipID:"Chip ID",UniqueChipID:"ECID",ActivationState:"Activation State",FirmwareVersion:"Firmware Version",
+  BasebandVersion:"Baseband Version",BasebandSerialNumber:"Baseband Serial",
+  InternationalMobileEquipmentIdentity:"IMEI",InternationalMobileEquipmentIdentity2:"IMEI 2",
+  InternationalMobileSubscriberIdentity:"IMSI",IntegratedCircuitCardIdentity:"ICCID",MobileEquipmentIdentifier:"MEID",
+  DeviceColor:"Device Color",DeviceEnclosureColor:"Enclosure Color",Language:"Language",Locale:"Locale",
+  TelephonyCapability:"Telephony",SIMStatus:"SIM Status",BatteryCurrentCapacity:"Battery %",
+  ProductionSOC:"Production SOC",TrustedHostAttached:"Trusted Host",HostAttached:"Host Attached",
+  TotalDiskCapacity:"Total Capacity (bytes)",TotalDataAvailable:"Available (bytes)"};
+const DI_ORDER=["DeviceName","ModelName","ProductType","ProductVersion","BuildVersion","SerialNumber","UniqueDeviceID",
+  "PhoneNumber","InternationalMobileEquipmentIdentity","InternationalMobileEquipmentIdentity2",
+  "IntegratedCircuitCardIdentity","InternationalMobileSubscriberIdentity","ActivationState","RegionInfo","TimeZone",
+  "Language","Locale","CPUArchitecture","HardwareModel","HardwarePlatform","ChipID","UniqueChipID","BasebandVersion",
+  "FirmwareVersion","WiFiAddress","BluetoothAddress","EthernetAddress","BatteryCurrentCapacity"];
+function diLabel(k){ return DI_LABELS[k] || k.replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/_/g," "); }
+async function openDeviceInfo(){
+  const list=document.getElementById("di-list"); if(!list) return;
+  document.getElementById("devinfo").hidden=false; list.innerHTML='<div class="phmsg">Loading…</div>';
+  let r; try{ r=await api("/api/device-full"); }catch(e){ list.innerHTML='<div class="phmsg">'+esc(e.message||"Couldn’t load")+'</div>'; return; }
+  if(r.error){ list.innerHTML='<div class="phmsg">'+esc(r.error)+'</div>'; return; }
+  const info=r.info||{}, keys=Object.keys(info);
+  keys.sort((a,b)=>{ const ia=DI_ORDER.indexOf(a),ib=DI_ORDER.indexOf(b);
+    if(ia>=0&&ib>=0) return ia-ib; if(ia>=0) return -1; if(ib>=0) return 1; return diLabel(a).localeCompare(diLabel(b)); });
+  if(!keys.length){ list.innerHTML='<div class="phmsg">No information available</div>'; return; }
+  list.innerHTML=keys.map(k=>'<div class="dirow"><span class="dk">'+esc(diLabel(k))+'</span><span class="dv">'+esc(String(info[k]))+'</span></div>').join("");
+}
+document.addEventListener("click",e=>{ if(e.target&&e.target.id==="dev-more") openDeviceInfo(); });
+(function(){ const c=document.getElementById("di-close"); if(c) c.onclick=()=>{ document.getElementById("devinfo").hidden=true; };
+  const x=document.getElementById("di-export"); if(x) x.onclick=async()=>{
+    try{ const r=await api("/api/tool",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"export-info"})});
+      toast("Saved "+(r&&r.path?r.path.split("/").pop():"device info")+" to Downloads/iSync",{type:"ok"});
+    }catch(e){ toast("Export failed: "+e.message,{type:"error"}); } }; })();
+
 boot();
 
 /* ---- Find & Replace ---- */
@@ -843,58 +916,174 @@ document.addEventListener("mousedown",e=>{ const m=$("#rowmenu"); if(m && !m.hid
 /* ---- Photos ---- */
 let showArt=(()=>{try{return localStorage.getItem('isync.rowart')!=='0';}catch(e){return true;}})();
 let photosLoaded=false, phSel=new Set(), phList=[];
+let phAlbums=[], phMoments={}, phFilter={album:null, type:"all"};
+let phObserver=null, phQueue=[], phWorking=false;
+let phFiltered=[], phRendered=0, phSecEl=null, phLastDay=null, phScrollBound=false;
+const PH_PAGE=240;
+
+const PH_TYPES=[["all","All Photos"],["photo","Photos"],["video","Videos"],
+  ["live","Live"],["portrait","Portrait"],["screenshot","Screenshots"],
+  ["panorama","Panoramas"],["favorite","Favorites"],["burst","Bursts"]];
+
 async function loadPhotos(force){
-  if(photosLoaded && !force) return;
+  if(photosLoaded && !force && phFilter.album===null) return;
   const grid=$("#phgrid"); grid.innerHTML='<div class="phmsg">Loading photos\u2026</div>';
   try{
-    const r=await api("/api/photos"); phList=r.photos||[]; photosLoaded=true; phSel.clear();
-    renderPhotos();
+    const q = phFilter.album!=null ? "?album="+encodeURIComponent(phFilter.album) : "";
+    const r=await api("/api/photo-library"+q);
+    if(r && r.building){
+      grid.innerHTML='<div class="phmsg">Building your Photos library\u2026<br><span style="opacity:.6">first time only, this can take a minute</span></div>';
+      if(!$("#v-photos").hidden) setTimeout(()=>loadPhotos(true), 3000);
+      return;
+    }
+    if(r && r.ok){
+      phList=r.assets||[]; phAlbums=r.albums||phAlbums; phMoments=r.moments||{};
+    }else{
+      // DB unavailable: flat DCIM walk, no metadata
+      phList=(r&&r.photos||[]).map(p=>({path:p.path,name:p.name,kind:p.kind,w:0,h:0,
+        date:p.mtime?parseFloat(p.mtime):null}));
+      phAlbums=[]; phMoments={};
+    }
+    photosLoaded=true; phSel.clear();
+    renderRail(); renderPhotos();
   }catch(e){ grid.innerHTML='<div class="phmsg">Error: '+esc(e.message)+'</div>'; }
 }
+
+function renderRail(){
+  const side=$("#phside"); if(!side) return;
+  const chip=(id,label,n)=>'<div class="pschip'+(phFilter.type===id&&phFilter.album===null?" on":"")
+    +'" data-type="'+id+'">'+esc(label)+(n!=null?'<span class="pcount">'+n+'</span>':'')+'</div>';
+  let html='<div class="psec">Library</div>';
+  html+=PH_TYPES.map(t=>chip(t[0],t[1])).join("");
+  if(phAlbums.length){
+    html+='<div class="psec">Albums</div>';
+    html+=phAlbums.map(a=>'<div class="palbum'+(phFilter.album==a.uid?" on":"")+'" data-album="'+a.uid+'">'
+      +'<span class="pname">'+esc(a.title||"Album")+'</span>'
+      +(a.count!=null?'<span class="pcount">'+a.count+'</span>':'')+'</div>').join("");
+  }
+  side.innerHTML=html;
+  side.querySelectorAll(".pschip").forEach(c=>c.onclick=()=>{
+    phFilter.type=c.dataset.type;
+    if(phFilter.album!=null){ phFilter.album=null; loadPhotos(true); } else { renderRail(); renderPhotos(); }
+  });
+  side.querySelectorAll(".palbum").forEach(c=>c.onclick=()=>{
+    phFilter.album=(phFilter.album==c.dataset.album)?null:c.dataset.album;
+    phFilter.type="all"; loadPhotos(true);
+  });
+}
+
+function phMatch(a){
+  const t=phFilter.type;
+  if(t==="all") return true;
+  if(t==="photo") return a.kind!=="video";
+  if(t==="video") return a.kind==="video";
+  return !!a[t];  // live / portrait / favorite / hdr / burst
+}
+
+function fmtVidDur(s){ s=Math.round(s||0); const m=Math.floor(s/60); return m+":"+String(s%60).padStart(2,"0"); }
+function phDayKey(ts){ const d=new Date(ts*1000); return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate(); }
+function phDayLabel(ts){
+  const d=new Date(ts*1000), n=new Date();
+  const same=(a,b)=>a.getFullYear()==b.getFullYear()&&a.getMonth()==b.getMonth()&&a.getDate()==b.getDate();
+  if(same(d,n)) return "Today";
+  const y=new Date(n); y.setDate(n.getDate()-1); if(same(d,y)) return "Yesterday";
+  return d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"});
+}
+
 function renderPhotos(){
   const grid=$("#phgrid"); grid.innerHTML="";
-  if(!phList.length){ grid.innerHTML='<div class="phmsg">No photos found</div>'; phUpdateBar(); return; }
-  const frag=document.createDocumentFragment();
-  phList.forEach(ph=>{
-    const d=document.createElement("div"); d.className="phcell"; d.dataset.path=ph.path;
-    if(ph.kind==="video"){ d.innerHTML='<div class="noimg">\u25b6</div><span class="vbadge">\u25b6</span>'; }
-    else{ d.innerHTML=`<img loading="lazy" src="${(BASE||"")}/api/photo-thumb?path=${encodeURIComponent(ph.path)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'noimg',textContent:'\u25a6'}))">`; }
-    d.onclick=()=>{ if(phSel.has(ph.path)){phSel.delete(ph.path);d.classList.remove("sel");} else {phSel.add(ph.path);d.classList.add("sel");} phUpdateBar(); };
-    d.ondblclick=()=>{ $("#qlimg").src=(BASE||"")+"/api/photo-full?path="+encodeURIComponent(ph.path); $("#quicklook").hidden=false; };
-    frag.appendChild(d);
-  });
-  grid.appendChild(frag); phUpdateBar();
+  if(phObserver){ phObserver.disconnect(); phObserver=null; } phQueue=[]; phWorking=false;
+  phFiltered=phList.filter(phMatch); phRendered=0; phSecEl=null; phLastDay=null;
+  if(!phFiltered.length){ grid.innerHTML='<div class="phmsg">No photos here</div>'; phUpdateBar(); return; }
+  phObserver=new IntersectionObserver((ents)=>{
+    for(const e of ents){ if(e.isIntersecting){ phObserver.unobserve(e.target); phQueue.push(e.target); } }
+    phPump();
+  }, {root:grid, rootMargin:"500px"});
+  if(!phScrollBound){
+    grid.addEventListener("scroll",()=>{
+      if(phRendered<phFiltered.length && grid.scrollTop+grid.clientHeight > grid.scrollHeight-700) renderNextPage();
+    });
+    phScrollBound=true;
+  }
+  renderNextPage();
 }
+
+function renderNextPage(){
+  const grid=$("#phgrid");
+  const end=Math.min(phRendered+PH_PAGE, phFiltered.length);
+  for(let i=phRendered;i<end;i++){
+    const ph=phFiltered[i], ts=ph.date||0, key=ts?phDayKey(ts):"nodate";
+    if(key!==phLastDay){
+      phLastDay=key;
+      const h=document.createElement("div"); h.className="phhead";
+      const m=ph.moment!=null?phMoments[ph.moment]:null;
+      const title=(m&&m.title&&m.title.trim())?m.title.trim():null;
+      h.textContent=(ts?phDayLabel(ts):"No date")+(title?"  \u00b7  "+title:"");
+      grid.appendChild(h);
+      phSecEl=document.createElement("div"); phSecEl.className="phsec"; grid.appendChild(phSecEl);
+    }
+    const d=document.createElement("div"); d.className="phcell";
+    d.dataset.path=ph.path; d.dataset.kind=ph.kind; d.dataset.i=i;
+    if(phSel.has(ph.path)) d.classList.add("sel");
+    let badges="";
+    if(ph.kind==="video") badges+='<span class="vbadge">\u25b6 '+fmtVidDur(ph.dur)+'</span>';
+    else if(ph.live) badges+='<span class="ptag">LIVE</span>';
+    else if(ph.portrait) badges+='<span class="ptag">PORTRAIT</span>';
+    if(ph.favorite) badges+='<span class="pfav">\u2665</span>';
+    d.innerHTML='<div class="noimg phpending"></div>'+badges;
+    d.onclick=()=>{ if(phSel.has(ph.path)){phSel.delete(ph.path);d.classList.remove("sel");}
+      else {phSel.add(ph.path);d.classList.add("sel");} phUpdateBar(); };
+    if(ph.path) d.ondblclick=()=>{ $("#qlimg").src=(BASE||"")+"/api/photo-full?path="+encodeURIComponent(ph.path); $("#quicklook").hidden=false; };
+    phSecEl.appendChild(d); phObserver.observe(d);
+  }
+  phRendered=end; phUpdateBar();
+}
+
+async function phPump(){
+  if(phWorking) return; phWorking=true; phUpdateBar();
+  while(phQueue.length){
+    phQueue.sort((a,b)=>(+a.dataset.i)-(+b.dataset.i));
+    const batch=[]; while(batch.length<12 && phQueue.length){ const c=phQueue.shift(); if(c && !c.dataset.loaded) batch.push(c); }
+    if(!batch.length) continue;
+    const paths=batch.map(c=>c.dataset.path);
+    try{
+      const r=await api("/api/photo-thumbs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paths})});
+      const thumbs=(r&&r.thumbs)||{};
+      batch.forEach(cell=>{
+        const u=thumbs[cell.dataset.path]; const n=cell.querySelector(".noimg");
+        if(u){ const img=new Image(); img.onload=()=>{ if(n) n.remove(); cell.insertBefore(img, cell.firstChild); };
+          img.onerror=()=>{ if(n) n.classList.remove("phpending"); }; img.src=u; }
+        else if(n){ n.classList.remove("phpending"); }
+        cell.dataset.loaded="1";
+      });
+    }catch(e){ batch.forEach(cell=>{ const n=cell.querySelector(".noimg"); if(n) n.classList.remove("phpending"); cell.dataset.loaded="1"; }); }
+  }
+  phWorking=false; phUpdateBar();
+}
+
 function phUpdateBar(){
-  $("#phcount").textContent = phList.length.toLocaleString()+" items"+(phSel.size?("  \u00b7  "+phSel.size+" selected"):"");
+  const total=phFiltered.length||phList.length;
+  $("#phcount").textContent = total.toLocaleString()+" items"
+    +(phWorking?"  \u00b7  loading\u2026":"")+(phSel.size?("  \u00b7  "+phSel.size+" selected"):"");
   $("#ph-export").disabled = phSel.size===0;
 }
-$("#ph-refresh").onclick=()=>loadPhotos(true);
+$("#ph-refresh").onclick=()=>{ photosLoaded=false; loadPhotos(true); };
 $("#ph-selall").onclick=()=>{
-  if(phSel.size===phList.length){ phSel.clear(); } else { phList.forEach(p=>phSel.add(p.path)); }
+  if(phFiltered.length && phSel.size>=phFiltered.length){ phSel.clear(); }
+  else { phFiltered.forEach(p=>phSel.add(p.path)); }
   document.querySelectorAll("#phgrid .phcell").forEach(c=>c.classList.toggle("sel",phSel.has(c.dataset.path)));
   phUpdateBar();
 };
 $("#ph-export").onclick=async()=>{
   const paths=[...phSel]; if(!paths.length) return;
   const b=$("#ph-export"), lbl=b.textContent; b.disabled=true; b.textContent="Exporting\u2026";
-  try{ const r=await api("/api/photos-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paths})});
-    $("#phcount").textContent="Exported "+r.exported+" to "+r.folder;
-  }catch(e){ toast("Export failed: "+e.message, {type:"error"}); }
+  try{
+    const r=await api("/api/photos-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({paths})});
+    if(r&&r.ok) toast("Exported "+r.exported+" to "+r.folder,{type:"ok"});
+    else toast((r&&r.error)||"Export failed",{type:"error"});
+  }catch(e){ toast("Export failed: "+e.message,{type:"error"}); }
   finally{ b.textContent=lbl; b.disabled=phSel.size===0; }
 };
-
-
-
-
-/* ---- storage breakdown (iMazing-style, auto) ---- */
-let stPoll=null, storageResult=null, stRunning=false;
-const ST_CATS=[["photos","Photos","#34c759"],["audio","Audio","#ff3b30"],["apps","Apps","#0a84ff"],["docsdata","Documents & Data","#5ac8fa"],["os","System & Other","#8e8e93"]];
-function kickStorage(force){
-  if(storageResult && !force){ renderStorage(storageResult); return; }
-  if(stRunning) return;
-  computeStorage();
-}
 function setStBtn(txt,dis){ const b=$("#st-breakdown"); if(b){ b.textContent=txt; b.disabled=!!dis; } }
 async function computeStorage(){
   stRunning=true; setStBtn("Measuring\u2026",true);
@@ -1067,12 +1256,29 @@ async function refreshBackupList(){
   }catch(e){ $("#bk-list").textContent="\u2014"; }
 }
 function _gb(b){ return (Number(b||0)/1e9).toFixed(2); }
+let bkTick=null;
+function fmtElapsed(s){ s=Math.max(0,Math.round(s)); const m=Math.floor(s/60); return (m?m+"m ":"")+(s%60)+"s"; }
+function startElapsed(started){
+  if(!started || bkTick) return;
+  const upd=()=>{ const e=$("#bk-elapsed"); if(e) e.textContent=fmtElapsed(Date.now()/1000-started); };
+  upd(); bkTick=setInterval(upd,1000);
+}
+function stopElapsed(){ if(bkTick){ clearInterval(bkTick); bkTick=null; } const e=$("#bk-elapsed"); if(e) e.textContent=""; }
 function showBackupStatus(st){
-  const btn=$("#bk-start");
-  if(st && st.running){ btn.disabled=true; $("#bk-progwrap").hidden=false; $("#bk-fill").style.width=(st.pct||0)+"%"; $("#bk-status").textContent="Backing up\u2026 "+(st.pct||0).toFixed(0)+"%"; }
-  else if(st && st.error){ btn.disabled=false; $("#bk-progwrap").hidden=true; $("#bk-status").textContent="Failed: "+st.error; }
-  else if(st && st.done){ btn.disabled=false; $("#bk-progwrap").hidden=true; $("#bk-status").textContent="Backup complete"; }
-  else { btn.disabled=false; $("#bk-progwrap").hidden=true; $("#bk-status").textContent=""; }
+  const btn=$("#bk-start"), wrap=$("#bk-progwrap"), fill=$("#bk-fill"), bar=fill&&fill.parentElement;
+  if(st && st.running){
+    btn.disabled=true; wrap.hidden=false; $("#bk-status").textContent="";
+    const pct=st.pct||0, gb=st.bytes?(" \u00b7 "+_gb(st.bytes)+" GB"):"", nf=st.files?(" \u00b7 "+st.files.toLocaleString()+" files"):"";
+    if(pct>0){ bar.classList.remove("indet"); fill.style.width=pct+"%"; $("#bk-pct").textContent="Backing up\u2026 "+pct.toFixed(0)+"%"+gb+nf; }
+    else if(st.bytes){ bar.classList.add("indet"); fill.style.width=""; $("#bk-pct").textContent="Copying\u2026"+gb+nf; }
+    else { bar.classList.add("indet"); fill.style.width=""; $("#bk-pct").textContent="Preparing backup\u2026"; }
+    startElapsed(st.started);
+  } else {
+    stopElapsed(); if(bar) bar.classList.remove("indet"); if(fill) fill.style.width="0%";
+    if(st && st.error){ btn.disabled=false; wrap.hidden=true; $("#bk-status").textContent="Failed: "+st.error; }
+    else if(st && st.done){ btn.disabled=false; wrap.hidden=true; $("#bk-status").textContent="Backup complete"; }
+    else { btn.disabled=false; wrap.hidden=true; $("#bk-status").textContent=""; }
+  }
 }
 function startBackupPolling(){
   if(bkPoll) clearInterval(bkPoll);
@@ -1096,12 +1302,28 @@ $("#bk-start").onclick=async()=>{
 let connLost=false;
 function showConnBanner(on){ const b=$("#connbanner"); if(b) b.hidden=!on; }
 async function watchConn(){
+  const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),6000);
   try{
-    const resp=await fetch((BASE||"")+"/api/devices"); const r=await resp.json();
-    const has=(r.devices||[]).length>0;
+    const resp=await fetch((BASE||"")+"/api/connected",{signal:ctl.signal}); const r=await resp.json();
+    const has=!!r.connected;
     if(!has && !connLost){ connLost=true; showConnBanner(true); }
-    else if(has && connLost){ connLost=false; showConnBanner(false); toast("iPhone reconnected"); }
+    else if(has && connLost){ connLost=false; showConnBanner(false); toast("iPhone reconnected"); reloadCurrentView(); }
   }catch(e){ if(!connLost){ connLost=true; showConnBanner(true); } }
+  finally{ clearTimeout(t); }
+}
+async function reloadCurrentView(){
+  try{ await loadDevice(); }catch(e){}
+  const v=view;
+  try{
+    if(v==="music"){ await ensureLibrary(true); showAllSongs(); }
+    else if(v==="tones") loadTones();
+    else if(v==="photos") loadPhotos(true);
+    else if(v==="settings") loadSettings();
+    else if(v==="backups") loadBackups();
+    else if(v==="apps") loadApps(true);
+    else if(v==="profiles") loadProfiles();
+    else if(v==="files") loadFiles("/");
+  }catch(e){}
 }
 setInterval(watchConn, 4000);
 
@@ -1326,18 +1548,35 @@ if(_renameBtn) _renameBtn.onclick=async()=>{
 
 // ---- Configuration profiles ----
 async function loadProfiles(){
-  const el=document.getElementById("proflist");
-  el.innerHTML='<div class="phmsg">Loading profiles…</div>';
+  const sup=document.getElementById("prof-sup"), el=document.getElementById("proflist");
+  if(sup) sup.textContent="Checking…";
+  try{
+    const sv=await api("/api/supervision");
+    if(sup){
+      if(sv && !sv.error && (sv.supervised || sv.mdm)){
+        const bits=[]; if(sv.supervised) bits.push("supervised"); if(sv.mdm) bits.push("MDM enrolled");
+        sup.innerHTML='<span class="mgbad">Managed</span>'+(sv.organization?(" by "+esc(sv.organization)):"")+(bits.length?(" · "+bits.join(" · ")):"");
+      } else if(sv && sv.error){ sup.textContent="Unavailable"; }
+      else { sup.innerHTML='<span class="mgok">Not managed</span>'; }
+    }
+  }catch(e){ if(sup) sup.textContent="Unavailable"; }
+  if(!el) return;
+  el.innerHTML='<div class="phmsg">Loading…</div>';
   let r; try{ r=await api("/api/profiles"); }catch(e){ el.innerHTML='<div class="phmsg">'+esc(e.message||"Couldn’t load")+'</div>'; return; }
   if(r.error){ el.innerHTML='<div class="phmsg">'+esc(r.error)+'</div>'; return; }
   const list=r.profiles||[];
-  document.getElementById("profcount").textContent=list.length?(list.length+" profile"+(list.length>1?"s":"")):"Profiles";
-  if(!list.length){ el.innerHTML='<div class="phmsg">No configuration profiles installed.</div>'; return; }
+  if(!list.length){
+    el.innerHTML='<div class="profempty"><div class="profempty-i">✓</div><div><div class="profempty-h">No configuration profiles installed</div>'
+      +'<div class="profempty-s">Nothing is managing or reconfiguring this device. That’s the clean, expected state for a personal iPhone.</div></div></div>';
+    return;
+  }
   el.innerHTML="";
   list.forEach(p=>{
-    const row=document.createElement("div"); row.className="approw";
-    const meta=[p.organization,p.identifier].filter(Boolean).join("  ·  ");
-    row.innerHTML='<div class="appmain"><div class="an">'+esc(p.name)+'</div><div class="ab">'+esc(meta)+'</div></div><div class="asz"></div><div class="aact"></div>';
+    const row=document.createElement("div"); row.className="profrow";
+    const meta=[p.organization,p.description].filter(Boolean).join("  ·  ");
+    row.innerHTML='<div class="profmain"><div class="pn"></div><div class="pm"></div></div><div class="pact"></div>';
+    row.querySelector(".pn").textContent=p.name;
+    row.querySelector(".pm").textContent=meta;
     const btn=document.createElement("button"); btn.className="fb danger"; btn.textContent="Remove";
     btn.onclick=async()=>{
       if(!await confirmDialog("Remove the profile “"+p.name+"” from this iPhone?","Remove")) return;
@@ -1347,7 +1586,7 @@ async function loadProfiles(){
         else{ toast("Remove failed: "+(res.error||"unknown"),{type:"error"}); btn.disabled=false; btn.textContent="Remove"; }
       }catch(e){ toast("Remove failed: "+e.message,{type:"error"}); btn.disabled=false; btn.textContent="Remove"; }
     };
-    row.querySelector('.aact').appendChild(btn); el.appendChild(row);
+    row.querySelector(".pact").appendChild(btn); el.appendChild(row);
   });
 }
 const _profRefresh=document.getElementById("prof-refresh");

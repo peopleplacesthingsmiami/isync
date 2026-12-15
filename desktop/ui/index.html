@@ -64,12 +64,17 @@
     </section>
 
     <section class="view" id="v-photos" hidden>
-      <div class="secbar"><span id="phcount">Photos</span>
-        <div class="footacts"><button class="fb" id="ph-refresh">Refresh</button>
-          <button class="fb" id="ph-selall">Select All</button>
-          <button class="fb" id="ph-export" disabled>Export to Mac</button></div>
+      <div class="phwrap">
+        <aside class="phside" id="phside"></aside>
+        <div class="phmain">
+          <div class="secbar"><span id="phcount">Photos</span>
+            <div class="footacts"><button class="fb" id="ph-refresh">Refresh</button>
+              <button class="fb" id="ph-selall">Select All</button>
+              <button class="fb" id="ph-export" disabled>Export to Mac</button></div>
+          </div>
+          <div class="phgrid" id="phgrid"><div class="phmsg">Open to load photos…</div></div>
+        </div>
       </div>
-      <div class="phgrid" id="phgrid"><div class="phmsg">Open to load photos…</div></div>
     </section>
     <section class="view" id="v-backups" hidden>
       <div class="setwrap">
@@ -80,7 +85,10 @@
             <button class="fb" id="bk-start">Back Up Now</button>
             <span id="bk-status" class="bkstatus"></span></div></div>
           <div class="setrow" id="bk-progwrap" hidden><div class="setlbl"></div><div class="setval" style="flex:1">
-            <div class="bkbar"><div class="bkfill" id="bk-fill"></div></div></div></div>
+            <div class="bkbar"><div class="bkfill" id="bk-fill"></div></div>
+            <div class="bkmeta"><span id="bk-pct">Preparing…</span><span id="bk-elapsed"></span></div>
+            <div class="bkhint">Keep your phone unlocked and connected. A full backup can take 10–30 minutes or more. It is safe to leave this running.</div>
+          </div></div>
         </div>
         <div class="setcard" id="bk-listcard">
           <div class="setrow"><div class="setlbl">On this Mac</div><div class="setval" id="bk-list">—</div></div>
@@ -122,10 +130,18 @@
       <div class="applist" id="applist"><div class="phmsg">Open to load apps…</div></div>
     </section>
     <section class="view" id="v-profiles" hidden>
-      <div class="secbar"><span id="profcount">Profiles</span>
-        <div class="footacts"><button class="fb" id="prof-refresh">Refresh</button></div>
+      <div class="setwrap">
+        <h2 class="seth">Profiles &amp; Management</h2>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Management</div><div class="setval" id="prof-sup">Checking\u2026</div></div>
+        </div>
+        <div class="setcard">
+          <div class="setrow"><div class="setlbl">Configuration profiles</div>
+            <div class="setval"><button class="fb" id="prof-refresh">Refresh</button></div></div>
+          <div id="proflist" class="proflist"><div class="phmsg">Loading\u2026</div></div>
+        </div>
+        <p class="profnote">Configuration profiles can set up VPNs, Wi-Fi, email or certificates, or hand management of the device to an organization. They are also a common way monitoring and surveillance tools install themselves, so an empty list on a personal iPhone is a good sign.</p>
       </div>
-      <div class="applist" id="proflist"><div class="phmsg">Open to load profiles…</div></div>
     </section>
     <section class="view" id="v-tools" hidden>
       <div class="toolwrap">
@@ -326,6 +342,22 @@
       <div class="updnotes" id="upd-notes"></div>
       <div class="confacts"><button class="fb" id="upd-later">Later</button>
         <button class="fb primary" id="upd-install">Install &amp; Restart</button></div>
+    </div>
+  </div>
+  <div class="actdock" id="actdock">
+    <button class="actbtn" id="act-btn" title="Activity">
+      <span class="actdot" id="act-dot"></span><span id="act-label">Idle</span></button>
+    <div class="actpanel" id="act-panel" hidden>
+      <div class="acthead">Activity</div>
+      <div class="actlist" id="act-list"></div>
+    </div>
+  </div>
+  <div class="picker" id="devinfo" hidden>
+    <div class="dibox">
+      <div class="dihead"><span>Device Info</span><span style="flex:1"></span>
+        <button class="fb" id="di-export">Export</button>
+        <button class="closei" id="di-close">✕</button></div>
+      <div class="dilist" id="di-list"></div>
     </div>
   </div>
   <div class="toasts" id="toasts"></div>

@@ -81,7 +81,7 @@ def connect():
     # and only re-pull after a write or when the user asks to refresh.
     if _CACHE["path"] and os.path.exists(_CACHE["path"]):
         return sqlite3.connect(f"file:{_CACHE['path']}?mode=ro", uri=True)
-    path = asyncio.run(_load())
+    path = conn.run(_load(), timeout=conn.PULL_TIMEOUT)
     _CACHE["path"] = path
     EDITS.clear()  # fresh snapshot already reflects any committed edits
     return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -194,7 +194,7 @@ async def _read(path):
     return await _aw(afc.get_file_contents(path))
 
 def read_file(path):
-    return asyncio.run(_read(path))
+    return conn.run(_read(path))
 
 async def _read_to(paths, sink):
     ld = await _aw(conn.make()); afc = AfcService(ld)
@@ -249,20 +249,20 @@ async def _pull_files(remote_dir, names):
 
 def pull_photos_db():
     """Pull Photos.sqlite (+wal/shm) from the device so we can sum asset sizes (iMazing-style)."""
-    return asyncio.run(_pull_files("/PhotoData", ["Photos.sqlite", "Photos.sqlite-wal", "Photos.sqlite-shm"]))
+    return conn.run(_pull_files("/PhotoData", ["Photos.sqlite", "Photos.sqlite-wal", "Photos.sqlite-shm"]))
 
 def du(path):
     """Recursive on-device folder size over one AFC connection."""
-    return asyncio.run(_du(path))
+    return conn.run(_du(path))
 
 def read_head(path, n=1_500_000):
     """Read the first n bytes of an on-device file (for cheap ID3 cover extraction)."""
-    return asyncio.run(_read_head(path, n))
+    return conn.run(_read_head(path, n))
 
 def read_to(paths, sink):
     """Read many on-device files over ONE AFC connection, calling sink(path, bytes|None) per
     file. Much faster than read_file per file (which opens a fresh connection each call)."""
-    asyncio.run(_read_to(paths, sink))
+    conn.run(_read_to(paths, sink))
 
 PHOTO_EXT = {".jpg",".jpeg",".png",".heic",".heif",".gif",".webp",".tif",".tiff",
              ".mov",".mp4",".m4v",".avi"}
@@ -288,11 +288,12 @@ async def _photos(limit=5000):
             except Exception: pass
             kind = "video" if ext in (".mov",".mp4",".m4v",".avi") else "photo"
             out.append({"path": path, "name": name, "size": size, "mtime": mtime, "kind": kind})
-            if len(out) >= limit: return out
-    return out
+            if len(out) >= limit:
+                out.sort(key=lambda e: e.get("mtime") or "", reverse=True); return out
+    out.sort(key=lambda e: e.get("mtime") or "", reverse=True); return out
 
 def photos(limit=5000):
-    return asyncio.run(_photos(limit))
+    return conn.run(_photos(limit))
 
 async def _list_dir(path):
     ld = await _aw(conn.make()); afc = AfcService(ld)
@@ -317,14 +318,14 @@ async def _list_dir(path):
     return {"entries": out}
 
 def list_dir(path="/"):
-    return asyncio.run(_list_dir(path))
+    return conn.run(_list_dir(path))
 
 async def _rm(path):
     ld = await _aw(conn.make()); afc = AfcService(ld)
     await _aw(afc.rm(path))
 
 def afc_rm(path):
-    return asyncio.run(_rm(path))
+    return conn.run(_rm(path))
 
 async def _write(path, data):
     ld = await _aw(conn.make()); afc = AfcService(ld)
@@ -334,7 +335,7 @@ async def _write(path, data):
 
 def write_file(path, data):
     """Overwrite an on-device file in place via AFC. Returns bytes written (read-back)."""
-    return asyncio.run(_write(path, data))
+    return conn.run(_write(path, data))
 
 async def _stat(path):
     ld = await _aw(conn.make()); afc = AfcService(ld)
@@ -343,7 +344,7 @@ async def _stat(path):
 def file_stat(path):
     """On-device file timestamps (best-effort)."""
     try:
-        st = asyncio.run(_stat(path))
+        st = conn.run(_stat(path))
     except Exception:
         return {}
     out = {}
