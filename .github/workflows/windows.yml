@@ -1,5 +1,6 @@
 # Builds the Windows installer on a GitHub Windows machine (no Windows PC needed).
 # Run it from the repo's Actions tab. With "publish" off it only attaches the installer to the run.
+# A push to windows-port whose commit message contains [publish] also publishes.
 # With "publish" on it adds the installer and a merged latest.json to the existing release v<version>
 # (cut the macOS release first, see BUILD.md). Updater signing needs two repo secrets:
 # TAURI_SIGNING_PRIVATE_KEY (the key file's contents) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
@@ -24,6 +25,7 @@ jobs:
     env:
       ISYNC_PY: python
       GH_TOKEN: ${{ github.token }}
+      PUBLISH: ${{ inputs.publish || contains(github.event.head_commit.message, '[publish]') }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
@@ -41,7 +43,7 @@ jobs:
       - name: Version
         run: echo "TAG=v$(python -c "import json;print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")" >> "$GITHUB_ENV"
       - name: Fetch the release's latest.json so its macOS entry is kept
-        if: inputs.publish
+        if: env.PUBLISH == 'true'
         run: gh release download "$TAG" -p latest.json -D prev
       - name: Without a signing key, build the installer only (no updater artifact)
         if: env.TAURI_SIGNING_PRIVATE_KEY == ''
@@ -58,7 +60,10 @@ jobs:
           name: isync-windows
           path: desktop/src-tauri/target/release/bundle/nsis/
       - name: Publish to the release
-        if: inputs.publish
+        if: env.PUBLISH == 'true'
         run: |
           B=desktop/src-tauri/target/release/bundle
-          gh release upload "$TAG" "$B"/nsis/*-setup.exe "$B"/nsis/*-setup.exe.sig "$B/latest.json" --clobber
+          files=("$B"/nsis/*-setup.exe)
+          # the updater files only exist when the build was signed
+          [ -f "$B/latest.json" ] && files+=("$B"/nsis/*-setup.exe.sig "$B/latest.json")
+          gh release upload "$TAG" "${files[@]}" --clobber
