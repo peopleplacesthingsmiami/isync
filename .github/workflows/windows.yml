@@ -43,6 +43,9 @@ jobs:
       - name: Fetch the release's latest.json so its macOS entry is kept
         if: inputs.publish
         run: gh release download "$TAG" -p latest.json -D prev
+      - name: Without a signing key, build the installer only (no updater artifact)
+        if: env.TAURI_SIGNING_PRIVATE_KEY == ''
+        run: python -c "import json;p='desktop/src-tauri/tauri.conf.json';c=json.load(open(p));c['bundle']['createUpdaterArtifacts']=False;json.dump(c,open(p,'w'),indent=2)"
       - name: Build
         run: |
           # an unset secret arrives as an empty string; Tauri must see it as absent

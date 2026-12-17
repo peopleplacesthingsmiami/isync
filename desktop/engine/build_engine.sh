@@ -13,6 +13,12 @@ TRIPLE="$(rustc -vV | sed -n 's/host: //p')"   # e.g. aarch64-apple-darwin
 echo "    $TRIPLE"
 EXT=""; case "$TRIPLE" in *windows*) EXT=".exe" ;; esac   # Tauri wants isync-engine-<triple>.exe
 
+# Only bundle metadata for packages this OS actually has (apple_compress is macOS-only).
+META=()
+for m in apple_compress pymobiledevice3 ipsw_parser pyimg4 construct; do
+  "$PY" -c "import importlib.metadata as m, sys; m.version(sys.argv[1])" "$m" 2>/dev/null && META+=(--copy-metadata "$m")
+done
+
 echo "==> building isync-engine with PyInstaller"
 "$PY" -m PyInstaller --noconfirm --onefile --name isync-engine \
   --console --paths . \
@@ -21,11 +27,7 @@ echo "==> building isync-engine with PyInstaller"
   --collect-all mutagen \
   --collect-all PIL \
   --collect-all pillow_heif \
-  --copy-metadata apple_compress \
-  --copy-metadata pymobiledevice3 \
-  --copy-metadata ipsw_parser \
-  --copy-metadata pyimg4 \
-  --copy-metadata construct \
+  "${META[@]}" \
   --collect-submodules isync \
   --hidden-import isync.server \
   isync_engine_main.py

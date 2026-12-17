@@ -162,7 +162,10 @@ def test_latest_release_scripts(tmp_path, uname, triple, plat_key, sidecar, npm_
     shutil.copy(os.path.join(ROOT, "desktop/src-tauri/tauri.conf.json"), sb / "desktop/src-tauri")
     ver = json.load(open(sb / "desktop/src-tauri/tauri.conf.json"))["version"]
     art = art.format(v=ver); exe = ".exe" if "windows" in triple else ""
-    fakepy = f'case "$*" in *PyInstaller*) mkdir -p dist; echo x > dist/isync-engine{exe};; *make_latest*) exec {sys.executable} "$@";; esac'
+    # importlib.metadata probe: pretend apple_compress exists only on macOS, as on the real systems
+    fakepy = (f'case "$*" in *importlib.metadata*apple_compress) exit {1 if exe else 0};; '
+              f'*PyInstaller*) echo "$*" > "{tmp_path}/pyi_args"; mkdir -p dist; echo x > dist/isync-engine{exe};; '
+              f'*make_latest*) exec {sys.executable} "$@";; esac')
     stubs = {
         bn / "rustc": f'echo "host: {triple}"',
         bn / "uname": f"echo {uname}",
@@ -181,6 +184,8 @@ def test_latest_release_scripts(tmp_path, uname, triple, plat_key, sidecar, npm_
     assert r.returncode == 0, r.stdout + r.stderr
     assert (sb / "desktop/src-tauri/binaries" / sidecar).exists()
     assert open(tmp_path / "npm_args").read().strip() == npm_args
+    pyi = open(tmp_path / "pyi_args").read()
+    assert ("--copy-metadata apple_compress" in pyi) == (not exe) and "--copy-metadata pymobiledevice3" in pyi
     doc = json.load(open(sb / "desktop/src-tauri/target/release/bundle/latest.json"))
     assert doc["platforms"][other]["signature"] == "OTHER"
     mine = doc["platforms"][plat_key]
