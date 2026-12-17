@@ -25,3 +25,29 @@ def reveal(path):
             subprocess.Popen(["xdg-open", path if isdir else os.path.dirname(path)])
     except Exception:
         pass
+
+def pid_alive(pid):
+    """True while process `pid` is running. Never signals it: on Windows os.kill(pid, 0) would
+    terminate the process, so that side asks the kernel through a handle instead."""
+    pid = int(pid)
+    if sys.platform == "win32":
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        k.WaitForSingleObject.restype = ctypes.c_uint32
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        h = k.OpenProcess(0x00100000, 0, pid)               # SYNCHRONIZE
+        if not h:
+            return ctypes.get_last_error() != 87            # 87: no such process. Anything else (access denied): it exists
+        try:
+            return k.WaitForSingleObject(h, 0) == 0x102     # WAIT_TIMEOUT: still running
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0); return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True

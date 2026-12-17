@@ -11,7 +11,10 @@ echo "==> ensuring PyInstaller is in the venv"
 echo "==> target triple"
 TRIPLE="$(rustc -vV | sed -n 's/host: //p')"   # e.g. aarch64-apple-darwin
 echo "    $TRIPLE"
-EXT=""; case "$TRIPLE" in *windows*) EXT=".exe" ;; esac   # Tauri wants isync-engine-<triple>.exe
+# Windows ships the engine as a folder (exe + _internal): a one-file build unpacks itself to %TEMP%
+# on every start, which antivirus rescans each time (slow first paint) and runs as two processes.
+EXT=""; MODE=--onefile
+case "$TRIPLE" in *windows*) EXT=".exe"; MODE=--onedir ;; esac   # Tauri wants isync-engine-<triple>.exe
 
 # Only bundle metadata for packages this OS actually has (apple_compress is macOS-only).
 META=()
@@ -20,7 +23,7 @@ for m in apple_compress pymobiledevice3 ipsw_parser pyimg4 construct; do
 done
 
 echo "==> building isync-engine with PyInstaller"
-"$PY" -m PyInstaller --noconfirm --onefile --name isync-engine \
+"$PY" -m PyInstaller --noconfirm $MODE --name isync-engine \
   --console --paths . \
   --collect-all pymobiledevice3 \
   --collect-all construct \
@@ -35,6 +38,12 @@ echo "==> building isync-engine with PyInstaller"
 echo "==> staging the binary as a Tauri sidecar"
 BIN_DIR="desktop/src-tauri/binaries"
 mkdir -p "$BIN_DIR"
-cp "dist/isync-engine$EXT" "$BIN_DIR/isync-engine-$TRIPLE$EXT"
+rm -rf "$BIN_DIR/_internal"
+if [ "$MODE" = --onedir ]; then
+  cp "dist/isync-engine/isync-engine$EXT" "$BIN_DIR/isync-engine-$TRIPLE$EXT"
+  cp -R "dist/isync-engine/_internal" "$BIN_DIR/_internal"   # bundled beside the exe by tauri.windows.conf.json
+else
+  cp "dist/isync-engine$EXT" "$BIN_DIR/isync-engine-$TRIPLE$EXT"
+fi
 chmod +x "$BIN_DIR/isync-engine-$TRIPLE$EXT"
 echo "==> done. sidecar: $BIN_DIR/isync-engine-$TRIPLE$EXT"

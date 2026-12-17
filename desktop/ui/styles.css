@@ -565,3 +565,6 @@ html.theme-light{--bg:#ffffff;--sidebar:#f4f4f6;--sidebar2:#ececed;--sep:#e3e3e6
 @keyframes bkslide{from{transform:translateX(-120%)}to{transform:translateX(320%)}}
 .bkmeta{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-top:7px}
 .bkhint{font-size:11px;color:var(--faint);margin-top:4px;line-height:1.4}
+
+/* the connection banner can carry a longer hint (engine stopped, Windows driver missing) */
+.connbanner{max-width:min(720px,92vw);text-align:center;line-height:1.35}

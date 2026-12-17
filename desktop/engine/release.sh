@@ -26,6 +26,10 @@ PY="${ISYNC_PY:-python3}"
 echo "==> 1/3 building the engine sidecar"
 bash desktop/engine/build_engine.sh
 
+echo "==> smoke-testing the built engine (reports its port, answers, exits when its parent is gone)"
+SIDECAR="$(ls desktop/src-tauri/binaries/isync-engine-"$(rustc -vV | sed -n 's/host: //p')"* | head -1)"
+"$PY" desktop/engine/smoke_engine.py "$SIDECAR"
+
 echo "==> 2/3 building + bundling the app (signs/notarizes + signs updater artifact if env is set)"
 cd desktop
 npm run build ${BUNDLES:+-- --bundles "$BUNDLES"}

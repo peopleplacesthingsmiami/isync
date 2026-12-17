@@ -1,14 +1,14 @@
-iSync 0.1.1 — Photos overhaul and sturdier backups.
+iSync 0.1.2. Reliability fixes that came out of user reports.
 
-Photos
-- New library view: left rail with Photos, Videos, Live, Portrait, Screenshots, Panoramas, Favorites and Bursts, plus your device albums with counts.
-- Grid grouped into day sections with the moment name and place when the phone has one.
-- Thumbnails now read the phone's own prebuilt images, so the grid loads fast with no decoding; videos show their poster frame and duration.
-- Badges for Live, Portrait, video length and favorites. Scrolls and selects smoothly across a full library.
+Engine
+- Closing iSync now stops its background engine. Before, the engine could keep running after the window closed.
+- The engine also exits by itself if iSync crashes or is force quit, and iSync clears any leftover engine when it starts.
+- iSync waits for the engine to finish starting. Before, a slow start left the app unable to see the iPhone until you reopened it. This was the cause of "installed app does not detect my device" on Windows.
 
-Backups
-- A backup now holds the device on its own while it runs, so the connection stays stable instead of dropping mid-backup.
-- Live progress: a moving bar while the phone prepares, then a real percentage, with elapsed time and the data copied so far (GB and file count) updating as it goes.
+Clearer status
+- "Engine stopped" and "No device" are now separate states, each with its own message.
+- Windows: iSync tells you when Apple's device driver is missing and points you to the Apple Devices app.
+- Settings has a Copy diagnostics button for bug reports. It includes the end of a new engine log file.
 
-Fixes
-- Corrected the times shown in the Activity panel.
+Windows
+- The engine ships as a folder instead of a single self-unpacking file, so it skips the unpack step at every launch and runs as one process.

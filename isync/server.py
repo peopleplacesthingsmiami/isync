@@ -563,6 +563,16 @@ def _photo_library(album=None):
         return {"ok": False, "building": False, "error": str(e), "assets": [], "albums": [],
                 "moments": {}, "photos": library.photos()}
 
+def _devices():
+    # mux False = Apple's device service is missing (Windows without Apple Devices / iTunes),
+    # which the UI must tell apart from "no iPhone plugged in"
+    if not device.mux_ok(): return {"devices": [], "mux": False}
+    return {"devices": device.devices(), "mux": True}
+
+def _connected():
+    c = device.connected()
+    return {"connected": c, "mux": c or device.mux_ok()}
+
 ROUTES_GET = {"/api/progress": lambda p: dict(library._PROG),
               "/api/device": lambda p: _device(),
               "/api/device-full": lambda p: device.full_info(),
@@ -572,8 +582,8 @@ ROUTES_GET = {"/api/progress": lambda p: dict(library._PROG),
               "/api/supervision": lambda p: profiles.supervision_status(),
               "/api/props": lambda p: _props(p["sync_id"][0]),
               "/api/fileinfo": lambda p: _fileinfo(p["sync_id"][0]),
-              "/api/devices": lambda p: {"devices": device.devices()},
-              "/api/connected": lambda p: {"connected": device.connected()},
+              "/api/devices": lambda p: _devices(),
+              "/api/connected": lambda p: _connected(),
               "/api/activity": lambda p: _activity(),
               "/api/playlist": lambda p: _playlist(p["cpid"][0]),
 "/api/library": lambda p: _library(p.get("q", [None])[0]),
@@ -1010,7 +1020,19 @@ def _serve_mcp():
         threading.Thread(target=_autoregister, args=(MCP_PORT,), daemon=True).start()
         s.serve_forever(); return
 
+def _watch_parent():
+    """Exit when the app that started us is gone. The desktop shell passes its pid; a closed,
+    crashed or force-quit iSync then never leaves an engine behind holding the phone."""
+    try: pid = int(os.environ.get("ISYNC_PARENT_PID") or 0)
+    except ValueError: pid = 0
+    if not pid: return
+    def loop():
+        while plat.pid_alive(pid): _time.sleep(2)
+        os._exit(0)
+    threading.Thread(target=loop, daemon=True).start()
+
 def main():
+    _watch_parent()
     threading.Thread(target=_serve_mcp, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
     print(f"PORT {srv.server_address[1]}", flush=True)

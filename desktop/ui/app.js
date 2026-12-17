@@ -15,20 +15,35 @@ const player=new Audio(); let playingIdx=-1, suppressClick=false, sortState={fie
 let selSet=new Set(), anchor=-1, currentArt=null, curTab="tags";
 const fieldEls={}; $$(".field").forEach(f=>fieldEls[f.dataset.k]=f);
 
+const IN_APP=!!window.__TAURI__;
+let engineDown=null, muxMissing=false;   // why the engine is not running / Apple's device service is missing (Windows)
+function connText(){
+  if(engineDown) return "iSync\u2019s engine stopped. Quit and reopen iSync. Settings has Copy diagnostics for a bug report.";
+  if(muxMissing) return "Windows needs Apple\u2019s device driver. Install the Apple Devices app from the Microsoft Store (or iTunes), then reopen iSync.";
+  return "iPhone disconnected. Reconnect the cable to continue.";
+}
+function engineStopped(why){
+  engineDown=why||"stopped"; connLost=true;
+  $("#devname").textContent="Engine stopped"; $("#devsub").textContent="reopen iSync";
+  showConnBanner(true);
+}
 async function boot(){
-  if(window.__TAURI__){
-    for(let i=0;i<60 && BASE===null;i++){
-      const p=await window.__TAURI__.core.invoke("get_port");
-      if(p){BASE=`http://127.0.0.1:${p}`;break;}
-      await new Promise(r=>setTimeout(r,120));
+  if(IN_APP){
+    setTimeout(()=>checkUpdate(false), 1800);   // runs even if the engine is down: an update may be the fix
+    $("#devname").textContent="Starting\u2026"; $("#devsub").textContent="loading the engine";
+    // A packaged engine can take many seconds to start (Windows, antivirus). Wait for it; give up only if it died.
+    for(let i=0; BASE===null; i++){
+      let st; try{ st=await window.__TAURI__.core.invoke("engine_status"); }catch(e){ st={}; }
+      if(st.port){ BASE=`http://127.0.0.1:${st.port}`; break; }
+      if(st.exited){ engineStopped(st.exited); return; }
+      await new Promise(r=>setTimeout(r, i<80?120:500));
     }
   }
   await initDevices();
-  if(window.__TAURI__) setTimeout(()=>checkUpdate(false), 1800);
 }
 async function initDevices(){
   let r; try{ r=await api("/api/devices"); }catch(e){ r={devices:[]}; }
-  devicesList=r.devices||[];
+  devicesList=r.devices||[]; muxMissing = r.mux===false;
   if(!devicesList.length){ connLost=true; showConnBanner(true); }
   if(devicesList.length>1){ showPicker(); return; }
   if(devicesList[0]){ try{ await api("/api/select",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({udid:devicesList[0].udid})}); }catch(e){} }
@@ -62,7 +77,7 @@ function _busy(on){
   else { clearTimeout(_barTimer); _barTimer=null; _stopPoll(); $("#progbar").hidden=true; }
 }
 async function api(path,opts){
-  if(!BASE) return mock(path,opts);
+  if(!BASE){ if(IN_APP) throw new Error(engineDown?"iSync\u2019s engine is not running":"The engine is still starting"); return mock(path,opts); }
   _busy(true);
   const ctl=new AbortController(); const ms=(opts&&opts.timeout)||60000;
   const t=setTimeout(()=>ctl.abort(), ms);
@@ -97,7 +112,7 @@ function setView(v){
 function gb(b){return (Number(b||0)/1e9).toFixed(1);}
 async function loadDevice(){
   let d; try{ d=await api("/api/device"); }catch(e){ d=null; }
-  if(!d){ $("#devname").textContent="No device"; $("#devsub").textContent="plug in + unlock"; return; }
+  if(!d){ $("#devname").textContent="No device"; $("#devsub").textContent=muxMissing?"Apple Devices app needed":"plug in + unlock"; return; }
   const model=d.ModelName||d.ProductType||"iPhone", ios=d.ProductVersion?("iOS "+d.ProductVersion):"";
   $("#devname").textContent=d.DeviceName||model;
   $("#devsub").textContent=[model,ios].filter(Boolean).join(" \u00b7 ");
@@ -448,6 +463,14 @@ function showUpdate(info){
   };
 }
 document.getElementById("upd-check")?.addEventListener("click",()=>checkUpdate(true));
+document.getElementById("diag-copy")?.addEventListener("click",async()=>{
+  const st=$("#diag-status");
+  try{
+    let txt=IN_APP ? await window.__TAURI__.core.invoke("diagnostics") : "iSync (browser preview)";
+    txt+="\nui: base="+BASE+" engineDown="+engineDown+" muxMissing="+muxMissing+" connLost="+connLost+"\n"+navigator.userAgent;
+    await navigator.clipboard.writeText(txt); st.textContent="Copied. Paste it into your bug report.";
+  }catch(e){ st.textContent="Couldn\u2019t copy: "+e.message; }
+});
 
 /* ---- undo / redo (tag edits) ---- */
 let undoStack=[], redoStack=[];
@@ -1307,15 +1330,20 @@ $("#bk-start").onclick=async()=>{
 
 /* ---- device connect/disconnect watcher ---- */
 let connLost=false;
-function showConnBanner(on){ const b=$("#connbanner"); if(b) b.hidden=!on; }
+function showConnBanner(on){ const b=$("#connbanner"); if(!b) return; if(on) b.textContent=connText(); b.hidden=!on; }
 async function watchConn(){
+  if(engineDown || (IN_APP && !BASE)) return;   // engine gone, or still starting
   const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),6000);
   try{
     const resp=await fetch((BASE||"")+"/api/connected",{signal:ctl.signal}); const r=await resp.json();
-    const has=!!r.connected;
-    if(!has && !connLost){ connLost=true; showConnBanner(true); }
-    else if(has && connLost){ connLost=false; showConnBanner(false); toast("iPhone reconnected"); reloadCurrentView(); }
-  }catch(e){ if(!connLost){ connLost=true; showConnBanner(true); } }
+    const has=!!r.connected, wasMissing=muxMissing; muxMissing = r.mux===false;
+    if(!has){ connLost=true; showConnBanner(true); if(wasMissing!==muxMissing) loadDevice().catch(()=>{}); }   // refresh the sidebar hint
+    else if(connLost){ connLost=false; showConnBanner(false); toast("iPhone reconnected"); reloadCurrentView(); }
+  }catch(e){
+    // the engine did not answer: ask the shell whether it is still alive before blaming the cable
+    if(IN_APP){ try{ const st=await window.__TAURI__.core.invoke("engine_status"); if(st.exited){ engineStopped(st.exited); return; } }catch(_){} }
+    if(!connLost){ connLost=true; showConnBanner(true); }
+  }
   finally{ clearTimeout(t); }
 }
 async function reloadCurrentView(){

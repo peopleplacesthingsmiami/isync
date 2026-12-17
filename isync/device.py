@@ -1,7 +1,7 @@
 """Device info. All queries run inside ONE event loop with the client they use, because the
 lockdown connection is bound to the loop it was created on (querying it from another loop fails
 with 'attached to a different loop')."""
-import asyncio
+import asyncio, sys
 from . import conn
 from pymobiledevice3.services.afc import AfcService
 
@@ -72,6 +72,16 @@ def _mux_serials():
         s = getattr(d, "serial", None) or getattr(d, "udid", None)
         if s: out.append(s)
     return list(dict.fromkeys(out))
+
+def mux_ok():
+    """Is Apple's device service reachable? macOS ships usbmuxd. Windows only has it once the
+    Apple Devices app or iTunes is installed (Apple Mobile Device Service, 127.0.0.1:27015)."""
+    if sys.platform != "win32": return True
+    import socket
+    try:
+        socket.create_connection(("127.0.0.1", 27015), timeout=0.5).close(); return True
+    except OSError:
+        return False
 
 def connected():
     """Cheap 'is a phone plugged in' check: usbmux device list only, no lockdown handshake,

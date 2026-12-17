@@ -162,9 +162,13 @@ def test_latest_release_scripts(tmp_path, uname, triple, plat_key, sidecar, npm_
     shutil.copy(os.path.join(ROOT, "desktop/src-tauri/tauri.conf.json"), sb / "desktop/src-tauri")
     ver = json.load(open(sb / "desktop/src-tauri/tauri.conf.json"))["version"]
     art = art.format(v=ver); exe = ".exe" if "windows" in triple else ""
+    # PyInstaller's real output shape: a folder (exe + _internal) on Windows, one file on macOS
+    pyi_out = ("mkdir -p dist/isync-engine/_internal; echo x > dist/isync-engine/isync-engine.exe; echo y > dist/isync-engine/_internal/f"
+               if exe else "mkdir -p dist; echo x > dist/isync-engine")
     # importlib.metadata probe: pretend apple_compress exists only on macOS, as on the real systems
     fakepy = (f'case "$*" in *importlib.metadata*apple_compress) exit {1 if exe else 0};; '
-              f'*PyInstaller*) echo "$*" > "{tmp_path}/pyi_args"; mkdir -p dist; echo x > dist/isync-engine{exe};; '
+              f'*PyInstaller*) echo "$*" > "{tmp_path}/pyi_args"; {pyi_out};; '
+              f'*smoke_engine*) echo "$*" > "{tmp_path}/smoke_args";; '
               f'*make_latest*) exec {sys.executable} "$@";; esac')
     stubs = {
         bn / "rustc": f'echo "host: {triple}"',
@@ -186,7 +190,36 @@ def test_latest_release_scripts(tmp_path, uname, triple, plat_key, sidecar, npm_
     assert open(tmp_path / "npm_args").read().strip() == npm_args
     pyi = open(tmp_path / "pyi_args").read()
     assert ("--copy-metadata apple_compress" in pyi) == (not exe) and "--copy-metadata pymobiledevice3" in pyi
+    assert ("--onedir" if exe else "--onefile") in pyi
+    assert (sb / "desktop/src-tauri/binaries/_internal/f").exists() == bool(exe)   # Windows ships the folder beside the exe
+    assert open(tmp_path / "smoke_args").read().strip().endswith("binaries/" + sidecar)   # the built engine was smoke-tested
     doc = json.load(open(sb / "desktop/src-tauri/target/release/bundle/latest.json"))
     assert doc["platforms"][other]["signature"] == "OTHER"
     mine = doc["platforms"][plat_key]
     assert mine["signature"] == "SIG" and mine["url"].endswith(f"/releases/download/v{ver}/{os.path.basename(art)}")
+
+
+def test_pid_alive_tracks_a_real_process():
+    """Runs on the real OS in CI (Windows included): alive while running, dead once it exits."""
+    from isync import plat
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert plat.pid_alive(p.pid) and plat.pid_alive(os.getpid())
+    finally:
+        p.kill(); p.wait()
+    assert not plat.pid_alive(p.pid)
+
+
+def test_mux_ok_only_probes_on_windows(monkeypatch):
+    import socket
+    from isync import device
+    monkeypatch.setattr(device.sys, "platform", "darwin")
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no probe off Windows")))
+    assert device.mux_ok()
+    monkeypatch.setattr(device.sys, "platform", "win32")
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: (_ for _ in ()).throw(ConnectionRefusedError()))
+    assert not device.mux_ok()
+    class S:
+        def close(self): pass
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: S())
+    assert device.mux_ok()

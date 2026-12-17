@@ -37,9 +37,19 @@ The `.dmg` lands in `desktop/src-tauri/target/release/bundle/dmg/`. Notarization
 done by `tauri build` when the APPLE_* variables are set.
 
 ## How it runs
-- Dev (`npm run dev`): the app starts the engine from `.venv/bin/python` (no build step).
-- Release: the app starts the bundled `isync-engine` sidecar, so it runs on any Mac with
+- Dev (`npm run dev`): the app starts the engine from the repo's venv (`.venv/bin/python`, or
+  `.venv\Scripts\python.exe` on Windows; override with `ISYNC_PY`). No build step.
+- Release: the app starts the bundled `isync-engine` sidecar, so it runs on any Mac or PC with
   no Python install and no project folder.
+- Engine lifecycle: the app stops the engine when it exits and passes its own pid as
+  `ISYNC_PARENT_PID`; the engine polls that pid and exits when it is gone, so a crash or force
+  quit leaves nothing behind. A release build also clears leftover `isync-engine` processes at launch.
+- The UI polls the `engine_status` command until the engine reports its port (no time limit) and
+  shows "Engine stopped" if the engine process dies.
+- Engine output goes to `engine.log` in the app log folder (`~/Library/Logs/com.pptm.isync/` on
+  macOS, `%LOCALAPPDATA%\com.pptm.isync\logs\` on Windows). Settings > Copy diagnostics copies its tail.
+- `release.sh` smoke-tests the built engine before bundling (`desktop/engine/smoke_engine.py`:
+  reports its port, answers HTTP, exits when its parent is gone). No iPhone needed.
 
 ## Auto-update (in-app updater)
 
@@ -66,6 +76,12 @@ or universal build would add darwin-x86_64 / universal.
 The same two scripts build Windows. `release.sh` detects Windows (Git Bash), builds
 `isync-engine-x86_64-pc-windows-msvc.exe`, bundles an NSIS installer
 (`bundle/nsis/iSync_<version>_x64-setup.exe`) and writes the `windows-x86_64` entry of latest.json.
+
+On Windows the engine is a PyInstaller folder build: `isync-engine.exe` plus an `_internal` folder
+that `tauri.windows.conf.json` installs beside it. A one-file build unpacks to %TEMP% at every
+start, which is slow under antivirus and runs as two processes. The workflow installs the finished
+setup .exe silently and runs the smoke test against the installed engine, so a build whose installed
+engine cannot start never reaches the publish step.
 
 No Windows PC needed: GitHub repo > Actions > "Windows build" > Run workflow
 (`.github/workflows/windows.yml`). It runs the tests on Windows, builds, and attaches the installer
