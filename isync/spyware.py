@@ -3,10 +3,10 @@ public indicators (STIX2), then scans backup artifacts (Manifest file paths, Dat
 names, Safari history, SMS links) for matches. Read-only. Not a guarantee of safety: a clean
 result means none of the published indicators were found, nothing more."""
 import os, re, json, sqlite3, tempfile, urllib.request
-from . import data_export as dx
+from . import data_export as dx, plat
 
 _IND_YAML = "https://raw.githubusercontent.com/mvt-project/mvt-indicators/main/indicators.yaml"
-_CACHE = os.path.expanduser("~/Library/Caches/iSync/mvt-indicators.json")
+_CACHE = os.path.join(plat.cache_dir(), "mvt-indicators.json")
 _PAT = re.compile(r"\[?\s*([a-z0-9_-]+):(?:value|name|path)\s*=\s*'([^']+)'", re.I)
 
 def _get(url, timeout=30):

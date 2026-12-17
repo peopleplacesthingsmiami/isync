@@ -1,0 +1,61 @@
+# Builds the Windows installer on a GitHub Windows machine (no Windows PC needed).
+# Run it from the repo's Actions tab. With "publish" off it only attaches the installer to the run.
+# With "publish" on it adds the installer and a merged latest.json to the existing release v<version>
+# (cut the macOS release first, see BUILD.md). Updater signing needs two repo secrets:
+# TAURI_SIGNING_PRIVATE_KEY (the key file's contents) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+name: Windows build
+on:
+  push:
+    branches: [windows-port]   # test builds while the port lives on its own branch
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Add the installer + latest.json to the existing GitHub release for this version
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      ISYNC_PY: python
+      GH_TOKEN: ${{ github.token }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Engine deps + tests (on real Windows)
+        run: python -m pip install . pytest && python -m pytest -q tests
+      - run: npm ci
+        working-directory: desktop
+      - name: Version
+        run: echo "TAG=v$(python -c "import json;print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")" >> "$GITHUB_ENV"
+      - name: Fetch the release's latest.json so its macOS entry is kept
+        if: inputs.publish
+        run: gh release download "$TAG" -p latest.json -D prev
+      - name: Build
+        run: |
+          # an unset secret arrives as an empty string; Tauri must see it as absent
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || unset TAURI_SIGNING_PRIVATE_KEY
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          LATEST_PREV=prev/latest.json bash desktop/engine/release.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isync-windows
+          path: desktop/src-tauri/target/release/bundle/nsis/
+      - name: Publish to the release
+        if: inputs.publish
+        run: |
+          B=desktop/src-tauri/target/release/bundle
+          gh release upload "$TAG" "$B"/nsis/*-setup.exe "$B"/nsis/*-setup.exe.sig "$B/latest.json" --clobber

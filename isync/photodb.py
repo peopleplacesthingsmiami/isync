@@ -5,7 +5,7 @@ Column names shift across iOS versions, so every query is built from PRAGMA intr
 degrades to whatever columns the DB actually has. If the pull or parse fails the caller falls
 back to the flat DCIM walk in library.photos()."""
 import os, sqlite3, inspect
-from . import conn
+from . import conn, plat
 from pymobiledevice3.services.afc import AfcService
 
 BASE = "/PhotoData"
@@ -15,7 +15,7 @@ _CACHE = {"path": None}
 import threading
 PULL_TIMEOUT = 900  # Photos.sqlite can be large; give the one-time pull room
 _PULL = {"building": False, "ready": False, "error": None}
-_XCACHE_DIR = os.path.expanduser("~/Library/Caches/iSync")
+_XCACHE_DIR = plat.cache_dir()
 
 async def _aw(x): return await x if inspect.isawaitable(x) else x
 def _cdir(): return os.path.join(_XCACHE_DIR, (conn.SELECTED or "default"), "photos")

@@ -1,7 +1,7 @@
 """Sysdiagnose capture. iOS writes the archive only after the user triggers it on the
 device (Vol-Up + Vol-Down + Side held ~1s), so this runs in a background thread and polls."""
 import os, threading, asyncio, time
-from . import conn
+from . import conn, plat
 from pymobiledevice3.services.crash_reports import CrashReportsManager
 
 _OUT = os.path.expanduser("~/Downloads/iSync")
@@ -17,9 +17,7 @@ def _run(out):
     try:
         asyncio.run(_do(out))
         STATE["done"] = True
-        import subprocess
-        try: subprocess.Popen(["open", "-R", out])
-        except Exception: pass
+        plat.reveal(out)
     except Exception as e:
         STATE["error"] = str(e)
     finally:

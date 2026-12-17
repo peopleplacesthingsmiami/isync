@@ -2,7 +2,8 @@
 
 iSync can't go on the Mac App Store (it uses low-level USB/lockdown access the App
 Store sandbox forbids, same reason iMazing isn't there). It's distributed as a
-Developer ID signed, notarized `.dmg`, downloaded directly. All of this runs on a Mac.
+Developer ID signed, notarized `.dmg`, downloaded directly. The Mac build runs on a Mac; the
+Windows installer is built separately (see "Windows build" at the end).
 
 ## One-time setup
 - Xcode command line tools: `xcode-select --install`
@@ -57,5 +58,31 @@ The public key lives in tauri.conf.json (plugins.updater.pubkey). Keep the priva
    the `.dmg` (humans), the `.app.tar.gz` (updater payload), and `latest.json` (update manifest).
    The updater endpoint is `/releases/latest/download/latest.json`, so the newest release wins automatically.
 
-Note: current builds are aarch64 (Apple Silicon) only. latest.json has a darwin-aarch64 entry; an Intel
+Note: Mac builds are aarch64 (Apple Silicon) only. latest.json has a darwin-aarch64 entry; an Intel
 or universal build would add darwin-x86_64 / universal.
+
+## Windows build
+
+The same two scripts build Windows. `release.sh` detects Windows (Git Bash), builds
+`isync-engine-x86_64-pc-windows-msvc.exe`, bundles an NSIS installer
+(`bundle/nsis/iSync_<version>_x64-setup.exe`) and writes the `windows-x86_64` entry of latest.json.
+
+No Windows PC needed: GitHub repo > Actions > "Windows build" > Run workflow
+(`.github/workflows/windows.yml`). It runs the tests on Windows, builds, and attaches the installer
+to the run. For the in-app updater, add two repo secrets first (Settings > Secrets and variables >
+Actions): `TAURI_SIGNING_PRIVATE_KEY` (contents of `~/.tauri/isync_updater.key`) and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+Releasing both platforms:
+1. Cut the Mac release as above (GitHub release `v<version>` with the .dmg, .app.tar.gz and latest.json).
+2. Run "Windows build" with **publish** ticked. It downloads that release's latest.json, adds the
+   Windows entry next to the macOS one, and uploads the installer, its .sig and the merged latest.json.
+
+On a Windows PC instead: install Python 3.10+, Rust (MSVC), Node 18+ and Git for Windows, then in Git Bash
+`python -m venv .venv && .venv/Scripts/python -m pip install -e . && (cd desktop && npm ci) && ISYNC_PY=.venv/Scripts/python bash desktop/engine/release.sh`.
+`npm run dev` on Windows needs `ISYNC_PY` and `ISYNC_DIR` set (the defaults are Mac paths).
+
+What Windows users need: Apple's device service, which comes with the Apple Devices app (Microsoft
+Store) or iTunes. Without it the phone never shows up. Ringtone conversion needs ffmpeg
+(`winget install Gyan.FFmpeg`). The installer is not Authenticode-signed, so SmartScreen shows
+"Windows protected your PC" until a code-signing certificate is added.

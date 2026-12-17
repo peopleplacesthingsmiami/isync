@@ -3,7 +3,7 @@ Reads the backup's Manifest.db to locate domain files, copies them out, and pars
 structured ones into CSV. Encrypted backups aren't supported (their Manifest.db and files are
 encrypted); run an unencrypted backup first. Read-only on the backup."""
 import os, sqlite3, plistlib, shutil, csv, datetime, gzip, zlib, re
-from . import backups, conn
+from . import backups, conn, plat
 
 OUT = os.path.expanduser("~/Downloads/iSync/Data")
 _COCOA = datetime.datetime(2001, 1, 1)
@@ -51,7 +51,7 @@ def _export_calls(backup_dir, mcur, folder):
     try:
         c = sqlite3.connect(db); cur = c.cursor()
         cur.execute("SELECT ZADDRESS, ZDATE, ZDURATION, ZORIGINATED, ZANSWERED FROM ZCALLRECORD ORDER BY ZDATE DESC")
-        with open(os.path.join(folder, "call_history.csv"), "w", newline="") as f:
+        with open(os.path.join(folder, "call_history.csv"), "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f); w.writerow(["number", "when", "duration_s", "direction", "answered"])
             for addr, zdate, dur, orig, ans in cur.fetchall():
                 num = addr.decode("utf-8", "ignore") if isinstance(addr, bytes) else (addr or "")
@@ -77,7 +77,7 @@ def _export_voicemail(backup_dir, mcur, folder):
             try:
                 c = sqlite3.connect(db); cur = c.cursor(); n = 0
                 cur.execute("SELECT ROWID, sender, date, duration FROM voicemail ORDER BY date DESC")
-                with open(os.path.join(folder, "voicemail.csv"), "w", newline="") as f:
+                with open(os.path.join(folder, "voicemail.csv"), "w", newline="", encoding="utf-8") as f:
                     w = csv.writer(f); w.writerow(["id", "sender", "when", "duration_s", "audio"])
                     for rid, sender, date, dur in cur.fetchall():
                         w.writerow([rid, sender or "", _unix(date), int(dur or 0), f"audio/{rid}.amr"]); n += 1
@@ -162,7 +162,7 @@ def _export_notes(backup_dir, mcur, folder):
                 join = f"JOIN ZICNOTEDATA n ON o.{dcol}=n.Z_PK" if dcol else ""
                 cur.execute(f"SELECT {sel} FROM ZICCLOUDSYNCINGOBJECT o {join} WHERE o.{tcol} IS NOT NULL")
                 seen = {}
-                with open(os.path.join(folder, "notes_index.csv"), "w", newline="") as f:
+                with open(os.path.join(folder, "notes_index.csv"), "w", newline="", encoding="utf-8") as f:
                     w = csv.writer(f); w.writerow(["title", "snippet", "file"])
                     for title, snip, zdata in cur.fetchall():
                         body = _note_text(zdata) if zdata else None
@@ -170,7 +170,7 @@ def _export_notes(backup_dir, mcur, folder):
                         if body:
                             base = _safe(title); seen[base] = seen.get(base, 0) + 1
                             fname = f"{base}{'' if seen[base]==1 else ' ('+str(seen[base])+')'}.txt"
-                            with open(os.path.join(tdir, fname), "w") as nf:
+                            with open(os.path.join(tdir, fname), "w", encoding="utf-8") as nf:
                                 nf.write((title or "") + "\n\n" + body); bodies += 1
                         w.writerow([title, snip or "", fname]); titles += 1
         c.close()
@@ -215,7 +215,5 @@ def export(categories=None, dest=None):
             except Exception as e: results[cat] = {"ok": False, "note": str(e)}
     finally:
         c.close()
-    try:
-        import subprocess; subprocess.Popen(["open", out])
-    except Exception: pass
+    plat.reveal(out)
     return {"ok": True, "folder": out, "results": results}

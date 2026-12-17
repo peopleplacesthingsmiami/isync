@@ -1,6 +1,6 @@
 """Device tools over diagnostics_relay + lockdown: restart, shut down, export info / IO registry."""
 import asyncio, os, json, subprocess
-from . import conn, device
+from . import conn, device, plat
 from pymobiledevice3.services.diagnostics import DiagnosticsService
 
 _OUT = os.path.expanduser("~/Downloads/iSync")
@@ -19,9 +19,8 @@ def shutdown():
 def _write(name, text):
     os.makedirs(_OUT, exist_ok=True)
     fp = os.path.join(_OUT, name)
-    with open(fp, "w") as f: f.write(text)
-    try: subprocess.Popen(["open", "-R", fp])
-    except Exception: pass
+    with open(fp, "w", encoding="utf-8") as f: f.write(text)
+    plat.reveal(fp)
     return fp
 
 def export_info():
@@ -66,8 +65,7 @@ def export_crash_reports():
                     pass
             return out
     files = asyncio.run(go())
-    try: subprocess.Popen(["open", folder])
-    except Exception: pass
+    plat.reveal(folder)
     return {"ok": True, "count": len(files), "path": folder}
 
 def export_unified_logs():
@@ -80,8 +78,7 @@ def export_unified_logs():
             with open(fp, "wb") as out:
                 await svc.create_archive(out)
     asyncio.run(go())
-    try: subprocess.Popen(["open", "-R", fp])
-    except Exception: pass
+    plat.reveal(fp)
     return {"ok": True, "path": fp}
 
 def export_ioreg():

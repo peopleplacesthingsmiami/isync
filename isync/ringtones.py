@@ -2,8 +2,8 @@
 keyed by on-device filename), with the audio in /iTunes_Control/Ringtones/<file> and a counter
 in /iTunes_Control/Ringtones/SyncAnchor.plist. This is how iMazing does it (verified against a
 live device), NOT the MediaLibrary and NOT the music Airlock asset path."""
-import os, base64, tempfile, subprocess, shutil, random, plistlib, string
-from . import library, mlops, atc
+import os, sys, base64, tempfile, subprocess, shutil, random, plistlib, string
+from . import library, mlops, atc, plat
 
 OUT = os.path.expanduser("~/Downloads/iSync/Ringtones")
 RING_DIR = "/iTunes_Control/Ringtones"
@@ -13,10 +13,14 @@ ANCHOR = "/iTunes_Control/Ringtones/SyncAnchor.plist"
 MAX_SECONDS = 40.0
 
 def _ffmpeg():
-    for p in ("ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"):
-        f = shutil.which(p) if "/" not in p else (p if os.path.exists(p) else None)
-        if f: return f
-    raise RuntimeError("ffmpeg not found (install with: brew install ffmpeg)")
+    # PATH first; then the usual spots, because a GUI app on macOS doesn't get the shell PATH and a
+    # running app on Windows doesn't see a PATH that winget changed after it started.
+    spots = ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg",
+             os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Links", "ffmpeg.exe"))
+    f = shutil.which("ffmpeg") or next((p for p in spots if os.path.exists(p)), None)
+    if f: return f
+    how = "winget install Gyan.FFmpeg" if sys.platform == "win32" else "brew install ffmpeg"
+    raise RuntimeError(f"ffmpeg not found (install with: {how})")
 
 def _read_plist(path):
     try:
@@ -61,8 +65,7 @@ def convert(name, b64, start=0.0, duration=MAX_SECONDS):
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0 or not os.path.exists(out):
                 return {"ok": False, "error": (r.stderr or "ffmpeg failed")[-400:]}
-        try: subprocess.Popen(["open", "-R", out])
-        except Exception: pass
+        plat.reveal(out)
         return {"ok": True, "path": out, "seconds": round(dur, 1)}
     finally:
         try: os.unlink(src.name)

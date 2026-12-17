@@ -5,7 +5,7 @@ name resolution stays in the CLI. Phone must be attached (runs on the Mac)."""
 import json, sys, traceback, re, os, subprocess, base64, tempfile, urllib.request, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import library, mlops, atc, conn, device, audio, music, backups, storage, apps, tools, console, sysdiagnose, ringtones
-from . import profiles, data_export, spyware
+from . import profiles, data_export, spyware, plat
 from . import mcp as mcpmod
 import threading, shutil
 
@@ -238,7 +238,9 @@ def _decode_thumbs(paths, size=256):
 
 def _sips_thumb(data, ext, size=256):
     """Thumbnail with macOS's built-in `sips` (handles HEIC/HEIF without any Python decoder).
-    Falls here when PIL can't read the format. macOS-only; returns None elsewhere."""
+    Falls here when PIL (with pillow_heif, the HEIC decoder on every OS) can't read the format.
+    macOS-only; returns None elsewhere."""
+    if sys.platform != "darwin": return None
     import tempfile, subprocess
     fd = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
     src = fd.name; out = src + ".jpg"
@@ -394,8 +396,7 @@ def _batch_pull(items, folder):
         library.read_to([p for p, _ in items], sink)
     finally:
         library._PROG["active"] = False
-    try: subprocess.Popen(["open", folder])
-    except Exception: pass
+    plat.reveal(folder)
     return {"ok": True, "exported": len(out), "folder": folder}
 
 def _safe_name(s):
@@ -931,7 +932,7 @@ def _register_desktop(port):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         cfg = {}
         if os.path.exists(target):
-            try: cfg = json.load(open(target))
+            try: cfg = json.load(open(target, encoding="utf-8"))
             except Exception: cfg = {}
         existed = os.path.exists(target)
         servers = cfg.setdefault("mcpServers", {})

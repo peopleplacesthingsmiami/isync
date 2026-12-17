@@ -3,7 +3,7 @@
 track ops use item_store.sync_id; playlist ops use container.container_pid; playlist membership
 is the member tracks' item_store.sync_id."""
 import os, tempfile, sqlite3, asyncio, inspect
-from . import conn
+from . import conn, plat
 from pymobiledevice3.services.afc import AfcService
 
 BASE = "/iTunes_Control/iTunes"
@@ -24,7 +24,7 @@ def note_edits(sync_id, changes):
             except Exception: v = 0
         d[k] = v
 
-_XCACHE_DIR = os.path.expanduser("~/Library/Caches/iSync")
+_XCACHE_DIR = plat.cache_dir()
 
 async def _device_key(afc):
     """Cheap freshness key from the on-device DB (main + wal size/mtime)."""
