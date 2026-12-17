@@ -1,4 +1,11 @@
 // iSync — macOS-native shell over the local engine sidecar. Mock fallback in a plain browser.
+// Windows build: the static copy in index.html says "Mac"; say "PC" there.
+const PC = navigator.userAgent.includes("Windows");
+if(PC){
+  const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for(let n; (n=w.nextNode()); )
+    n.nodeValue=n.nodeValue.replace(/(Export to|On this) Mac/g,"$1 PC").replace("Cmd+Q on Mac, ","");
+}
 const FIELD_KEYS=["title","artist","album","album_artist","genre","year","track_number","disc_number"];
 const ROWH=38;
 let BASE=null, view="overview", tracks=[], fullTracks=[], devicesList=[], currentCpid=null, dragFrom=-1, sel=-1, orig={}, lastField="title", libLoaded=false, dirty=new Set();
@@ -900,7 +907,7 @@ function rowMenu(e,i){
   const hr=()=>m.appendChild(document.createElement("hr"));
   item(selSet.size>1?("Play \u201c"+(tracks[i].title||"")+"\u201d"):"Play", ()=>playTrack(i));
   item("Find Cover\u2026", ()=>{ sel=i; findCover(); });
-  item("Export to Mac", ()=>exportSel(ids));
+  item(PC?"Export to PC":"Export to Mac", ()=>exportSel(ids));
   item("Get Info", ()=>{ select(i,true); });
   const pls=document.querySelectorAll("#playlists .plitem");
   if(pls.length){ hr(); pls.forEach(pl=>{ const name=(pl.querySelector("span")&&pl.querySelector("span").textContent)||"Playlist";
@@ -1289,7 +1296,7 @@ function startBackupPolling(){
   }, 1500);
 }
 $("#bk-start").onclick=async()=>{
-  if(!await confirmDialog("Start a full backup of the phone to this Mac? This can take a while and use a lot of disk space.")) return;
+  if(!await confirmDialog("Start a full backup of the phone to this "+(PC?"PC":"Mac")+"? This can take a while and use a lot of disk space.")) return;
   $("#bk-start").disabled=true; $("#bk-status").textContent="Starting\u2026";
   try{ const r=await api("/api/backup-start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
     if(!r.ok){ $("#bk-status").textContent=r.error||"Could not start"; $("#bk-start").disabled=false; return; }
