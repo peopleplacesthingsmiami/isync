@@ -702,13 +702,15 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};}
 
 // ---- mock (browser preview) ----
+// Demo data for previewing the UI in a plain browser. Never used inside the app (see api()).
+// Keep every value invented: this file is public.
 function mock(path){
   if(path.startsWith("/api/devices")) return {devices:[
-    {udid:"A1",name:"Jean Sean's iPhone",model:"iPhone 17 Pro Max",ios:"26.6.1",battery:89},
-    {udid:"B2",name:"Louis",model:"iPhone 16 Pro Max",ios:"18.5",battery:52}]};
+    {udid:"A1",name:"Demo iPhone",model:"iPhone 17 Pro Max",ios:"26.6.1",battery:89},
+    {udid:"B2",name:"Demo iPhone 2",model:"iPhone 16 Pro Max",ios:"18.5",battery:52}]};
   if(path.startsWith("/api/select")) return {ok:true};
-  if(path.startsWith("/api/device")) return {DeviceName:"Jean Sean's iPhone",ModelName:"iPhone 17 Pro Max",
-    ProductType:"iPhone18,2",ProductVersion:"26.6.1",SerialNumber:"CH96PWM2R3",
+  if(path.startsWith("/api/device")) return {DeviceName:"Demo iPhone",ModelName:"iPhone 17 Pro Max",
+    ProductType:"iPhone18,2",ProductVersion:"26.6.1",SerialNumber:"DEMO00000000",
     TotalDiskCapacity:2048e9,TotalDataAvailable:976.5e9,BatteryCurrentCapacity:100,BatteryIsCharging:true};
   if(path.startsWith("/api/library")){
     const d=[["Juicy Fruit","Mtume","Juicy Fruit","R&B",352533],["Love Come Down","Evelyn King","Get Loose","Disco",330000],
