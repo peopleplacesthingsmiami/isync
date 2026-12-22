@@ -35,6 +35,12 @@ echo "==> building isync-engine with PyInstaller"
   --hidden-import isync.server \
   isync_engine_main.py
 
+case "$TRIPLE" in *apple-darwin*)
+  # A venv made from Homebrew's Python yields an engine that only loads on this Mac's macOS or newer.
+  echo "==> checking the engine runs on every macOS the app supports"
+  "$PY" desktop/engine/check_min_macos.py "dist/isync-engine" ;;
+esac
+
 echo "==> staging the binary as a Tauri sidecar"
 BIN_DIR="desktop/src-tauri/binaries"
 mkdir -p "$BIN_DIR"

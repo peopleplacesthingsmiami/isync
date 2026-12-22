@@ -9,7 +9,15 @@ Windows installer is built separately (see "Windows build" at the end).
 - Xcode command line tools: `xcode-select --install`
 - Rust: https://rustup.rs
 - Node 18+
-- The project venv with deps: `python3 -m venv .venv && .venv/bin/pip install -e .`
+- Python from the **python.org installer** (https://www.python.org/downloads/macos/), not Homebrew.
+  The engine binary carries the Python it was built with. Homebrew compiles its Python, OpenSSL and
+  SQLite for the macOS of the machine they are on, so an engine built from a Homebrew venv fails to
+  load on any older macOS: the window opens, the engine dies, no iPhone is ever found. 0.1.0 and
+  0.1.1 shipped that way and only ran on macOS 27. python.org builds run on old macOS versions.
+- The project venv with deps, made from that Python:
+  `/Library/Frameworks/Python.framework/Versions/3.13/bin/python3 -m venv .venv && .venv/bin/pip install -e .`
+  `build_engine.sh` checks the finished engine against `minimumSystemVersion` in tauri.conf.json
+  (`desktop/engine/check_min_macos.py`) and stops the build if any library inside needs a newer macOS.
 - For signing: a **Developer ID Application** certificate in your Keychain (create it
   at developer.apple.com > Certificates, under Team NXU22DP68P), and an app-specific
   password for your Apple ID (appleid.apple.com > Sign-In and Security).

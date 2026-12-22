@@ -169,6 +169,7 @@ def test_latest_release_scripts(tmp_path, uname, triple, plat_key, sidecar, npm_
     fakepy = (f'case "$*" in *importlib.metadata*apple_compress) exit {1 if exe else 0};; '
               f'*PyInstaller*) echo "$*" > "{tmp_path}/pyi_args"; {pyi_out};; '
               f'*smoke_engine*) echo "$*" > "{tmp_path}/smoke_args";; '
+              f'*check_min_macos*) echo "$*" > "{tmp_path}/minos_args";; '
               f'*make_latest*) exec {sys.executable} "$@";; esac')
     stubs = {
         bn / "rustc": f'echo "host: {triple}"',
@@ -193,6 +194,7 @@ def test_latest_release_scripts(tmp_path, uname, triple, plat_key, sidecar, npm_
     assert ("--onedir" if exe else "--onefile") in pyi
     assert (sb / "desktop/src-tauri/binaries/_internal/f").exists() == bool(exe)   # Windows ships the folder beside the exe
     assert open(tmp_path / "smoke_args").read().strip().endswith("binaries/" + sidecar)   # the built engine was smoke-tested
+    assert (tmp_path / "minos_args").exists() == (not exe)   # macOS builds are checked against the supported macOS range
     doc = json.load(open(sb / "desktop/src-tauri/target/release/bundle/latest.json"))
     assert doc["platforms"][other]["signature"] == "OTHER"
     mine = doc["platforms"][plat_key]
