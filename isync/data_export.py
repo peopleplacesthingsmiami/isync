@@ -6,7 +6,6 @@ import os, sqlite3, plistlib, shutil, csv, datetime, gzip, zlib, re
 from . import backups, conn, plat
 
 OUT = os.path.expanduser("~/Downloads/iSync/Data")
-_COCOA = datetime.datetime(2001, 1, 1)
 
 def _latest_backup():
     """The newest backup folder for the selected device (or the newest overall)."""
@@ -29,7 +28,7 @@ def _find(cur, domain, rel, like=False):
     return cur.fetchall()
 
 def _cocoa(ts):
-    try: return (_COCOA + datetime.timedelta(seconds=float(ts))).isoformat(sep=" ", timespec="seconds")
+    try: return _unix(float(ts) + 978307200)   # Cocoa epoch is 2001-01-01 UTC
     except Exception: return ""
 
 def _unix(ts):

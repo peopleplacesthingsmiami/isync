@@ -43,7 +43,8 @@ def test_safe_filename():
     assert dx._safe("") == "note"
 
 
-def test_time_conversions():
+def test_time_conversions(monkeypatch):
+    monkeypatch.setenv("TZ", "UTC"); __import__("time").tzset()   # exports use local time
     assert dx._cocoa(0).startswith("2001-01-01")
     assert dx._unix(0).startswith("1970-01-01")
     assert dx._cocoa("bad") == ""
