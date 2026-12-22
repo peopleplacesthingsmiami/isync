@@ -2,8 +2,8 @@
 # Run it from the repo's Actions tab. With "publish" off it only attaches the installer to the run.
 # A push to windows-port whose commit message contains [publish] also publishes.
 # With "publish" on it adds the installer and a merged latest.json to the existing release v<version>
-# (cut the macOS release first, see BUILD.md). Updater signing needs two repo secrets:
-# TAURI_SIGNING_PRIVATE_KEY (the key file's contents) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+# (cut the macOS release first, see BUILD.md). Updater signing needs one repo secret:
+# TAURI_SIGNING_PRIVATE_KEY (the key file's contents). The key has no password.
 name: Windows build
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PUBLISH: ${{ inputs.publish || contains(github.event.head_commit.message, '[publish]') }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""   # the updater key has no password; Tauri needs an explicit empty one in CI
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -52,7 +52,6 @@ jobs:
         run: |
           # an unset secret arrives as an empty string; Tauri must see it as absent
           [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || unset TAURI_SIGNING_PRIVATE_KEY
-          [ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] || unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           LATEST_PREV=prev/latest.json bash desktop/engine/release.sh
       - name: Install the setup .exe silently and smoke-test the installed engine
         shell: pwsh
