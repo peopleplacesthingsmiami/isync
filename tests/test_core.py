@@ -226,3 +226,14 @@ def test_mux_ok_only_probes_on_windows(monkeypatch):
         def close(self): pass
     monkeypatch.setattr(socket, "create_connection", lambda *a, **k: S())
     assert device.mux_ok()
+
+
+def test_wifi_only_phone_is_not_connected(monkeypatch):
+    from types import SimpleNamespace as D
+    from pymobiledevice3 import usbmux
+    from isync import device
+    monkeypatch.setattr(usbmux, "list_devices", lambda: [D(serial="A", connection_type="Network")])
+    assert device.connected() is False
+    monkeypatch.setattr(usbmux, "list_devices", lambda: [D(serial="A", connection_type="Network"),
+                                                         D(serial="A", connection_type="USB")])
+    assert device._mux_serials() == ["A"]

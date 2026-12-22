@@ -69,6 +69,8 @@ def _mux_serials():
     if inspect.iscoroutine(lst): lst = asyncio.run(lst)  # lock-free: Mac-side usbmux list, not a phone session
     out = []
     for d in lst:
+        # USB only: with Wi-Fi sync on, usbmux also lists phones that are merely on the same network
+        if getattr(d, "connection_type", "USB") != "USB": continue
         s = getattr(d, "serial", None) or getattr(d, "udid", None)
         if s: out.append(s)
     return list(dict.fromkeys(out))
