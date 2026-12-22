@@ -43,10 +43,11 @@ def test_safe_filename():
     assert dx._safe("") == "note"
 
 
-def test_time_conversions(monkeypatch):
-    monkeypatch.setenv("TZ", "UTC"); __import__("time").tzset()   # exports use local time
-    assert dx._cocoa(0).startswith("2001-01-01")
-    assert dx._unix(0).startswith("1970-01-01")
+def test_time_conversions():
+    # exports use local time, so compare in local time (no tzset: Windows has none)
+    local = lambda t: __import__("datetime").datetime.fromtimestamp(t).isoformat(sep=" ", timespec="seconds")
+    assert dx._unix(86400) == local(86400)
+    assert dx._cocoa(0) == local(978307200)       # Cocoa epoch = 2001-01-01 UTC
     assert dx._cocoa("bad") == ""
 
 
